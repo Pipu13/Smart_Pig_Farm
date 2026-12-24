@@ -344,6 +344,22 @@ All thirteen scenarios passed on the real hardware, tested end to end: the physi
 
 In the software corruption test (`tests/test_link.py`, 5 % of frames corrupted in each direction), the Pi detected 6 bad frames and the model of the ESP32 receiver detected 12. Fifteen commands were resent, none of 175 commands were lost, and the 6 resent duplicates were filtered so every command ran exactly once. On the hardware, the same test is run by sending `{"corrupt": 0.05, "esp_every": 20}` to `/api/cmd`, which corrupts 5 % of the Pi's frames and 1 in 20 of the ESP32's frames.
 
+T7:
+- Frames sent: 36 (acked: 36, pending: 0)
+- Resent: 0
+- Lost: 0
+- Bad CRC: 1 (plus bad_len: 0, cut: 7, corrupted: 0, rx: 2195)
+- RTT: median 9.7 ms, p95 18.5 ms
+Logging:
+{"ok": true}{"ok": true}{"type": "tasks", "pi": [{"name": "Dispatch", "prio": 6, "release": "queue rx", "runs": 2159, "mean_us": 272, "max_us": 889, "jitter_ms": 0.0, "load": 0.06, "errors": 0, "queue": 0}, {"name": "Link", "prio": 5, "release": "100 ms", "runs": 9603, "mean_us": 60, "max_us": 1221, "jitter_ms": 58.8, "load": 0.06, "errors": 0, "queue": null}, {"name": "Roof", "prio": 4, "release": "50 ms", "runs": 19205, "mean_us": 27, "max_us": 1632, "jitter_ms": 58.9, "load": 0.05, "errors": 0, "queue": null}, {"name": "Feeder", "prio": 3, "release": "200 ms", "runs": 4802, "mean_us": 85, "max_us": 18096, "jitter_ms": 59.1, "load": 0.04, "errors": 0, "queue": null}, {"name": "Logger", "prio": 2, "release": "queue log", "runs": 28, "mean_us": 7638, "max_us": 53312, "jitter_ms": 0.0, "load": 0.02, "errors": 0, "queue": 0}, {"name": "Clock", "prio": 1, "release": "1000 ms", "runs": 960, "mean_us": 31, "max_us": 533, "jitter_ms": 21.6, "load": 0.0, "errors": 0, "queue": null}, {"name": "Monitor", "prio": 1, "release": "2000 ms", "runs": 480, "mean_us": 794, "max_us": 903, "jitter_ms": 18.9, "load": 0.04, "errors": 0, "queue": null}], "esp": {"age_s": 3.2, "up_s": 2896, "heap": 251272, "heap_min": 243788, "link": {"rx": 937, "crc": 0, "len": 0, "cut": 0, "dup": 0, "tx": 2195, "drop": 0, "lost": 0}, "tasks": [{"name": "Control", "prio": 5, "period_ms": 0, "core": 1, "runs": 46, "mean_us": 134, "max_us": 338, "stack_free": 1680}, {"name": "CommRx", "prio": 4, "period_ms": 10, "core": 0, "runs": 95705, "mean_us": 4, "max_us": 358, "stack_free": 4264}, {"name": "Input", "prio": 4, "period_ms": 20, "core": 1, "runs": 47853, "mean_us": 7, "max_us": 18, "stack_free": 1816}, {"name": "AI", "prio": 3, "period_ms": 0, "core": 1, "runs": 0, "mean_us": 0, "max_us": 0, "stack_free": 1732}, {"name": "Sensor", "prio": 3, "period_ms": 500, "core": 1, "runs": 1915, "mean_us": 15732, "max_us": 46286, "stack_free": 2892}, {"name": "CommTx", "prio": 2, "period_ms": 0, "core": 0, "runs": 2195, "mean_us": 126, "max_us": 957, "stack_free": 3276}, {"name": "Display", "prio": 1, "period_ms": 0, "core": 0, "runs": 1914, "mean_us": 54712, "max_us": 55722, "stack_free": 596}, {"name": "Stats", "prio": 1, "period_ms": 5000, "core": 0, "runs": 191, "mean_us": 1247, "max_us": 1415, "stack_free": 3104}]}, "link": {"sent": 36, "resent": 0, "lost": 0, "acked": 36, "pending": 0, "rx": 2195, "bad_crc": 1, "bad_len": 0, "cut": 7, "corrupted": 0, "rtt_med_ms": 9.7, "rtt_p95_ms": 18.5, "rtt_n": 
+
+Measured time to safe state in T8:
+
+Video timestamp:
+- T5: 
+- T8: 
+- T10: 
+- T11: 
 > **TODO:** add the link statistics from the hardware run of T7 (frames sent, bad CRC, resent, lost), the measured time to safe state in T8, and video timestamps for T5, T8, T10 and T11.
 
 ### 4.2 Model accuracy
@@ -465,7 +481,7 @@ The design assigns each job to the board that suits it: decisions and motion on 
 
 ## 6. Source code guide
 
-Repository: [TODO (GitHub link)](https://github.com/Pipu13/Smart_Pig_Farm). The `README.md` at the root of the repository repeats this guide.
+Repository: [(GitHub link)](https://github.com/Pipu13/Smart_Pig_Farm). The `README.md` at the root of the repository repeats this guide.
 
 ### 6.1 Repository structure
 
