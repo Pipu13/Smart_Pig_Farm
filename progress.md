@@ -12,7 +12,7 @@ Cập nhật: 24/12/2026
 | Test phần mềm | Pass hết (model C, đường truyền, demo T1–T5) |
 | Test trên phần cứng với firmware mới | **Chưa làm** |
 | Số đo phần cứng (mục 4.3–4.5 của report) | **Chưa có** |
-| Report (`report/ENG318_TeamID_FinalProject.md`) | Đủ khung theo file chấm điểm, còn 44 chỗ `TODO` |
+| Report (`report/ENG318_TeamID_FinalProject.md`) | Đủ khung theo file chấm điểm, còn 54 chỗ `TODO` |
 | README cho GitHub | Xong |
 | Commit, push lên GitHub | **Chưa làm**, mọi thay đổi đang nằm trên máy |
 | Video demo, ảnh phần cứng | **Chưa có** |
@@ -104,47 +104,134 @@ Cập nhật: 24/12/2026
 
 ## Việc còn lại
 
-Đã kiểm tra thêm: các ngưỡng mặc định ghi trong report và README (đèn 1200/1300, mưa 2500/2600 trong 30 s, quạt 30/29 °C, 90 kg, giữ cổng 5 s) khớp với `server.py`. Tên nút trên web trong report và README giờ ghi đúng chữ tiếng Việt hiện trên màn hình.
+Làm theo thứ tự từ 0 tới 7. Lệnh có `curl` chạy trên Pi; nếu chạy từ laptop thì thay `localhost` bằng IP của Pi.
 
+Đã xong:
 
-### 1. Chạy trên phần cứng
+- [x] Mục 1.4 của report: phần lấy từ tài liệu môn học (template `YoloUNO_PlatformIO-DHT20_LCD`, file mẫu `esp32_sample.cpp`, bài UART tuần 5 `protocol.py`). Nhóm đọc lại xem có thiếu gì không.
+- [x] Tài liệu tham khảo [7]–[12]: cả 6 đều đúng; đã thêm DOI cho [7], [8], [9] và ghi rõ edition của [12].
+- [x] Ngưỡng mặc định trong report và README khớp `server.py`; tên nút trên web ghi đúng chữ tiếng Việt hiện trên màn hình.
 
-- [ ] Nạp firmware mới: `cd chuong-heo/esp32 && pio run -t upload`.
-- [ ] Cập nhật code trên Pi: chép thư mục `chuong-heo` sang rồi chạy `cd pi && bash install.sh`.
-- [ ] Kiểm tra LCD hiện `P` và dashboard có bảng trạng thái tác vụ của ESP32.
-- [ ] Chạy lại **T1–T13** với firmware mới. Kết quả "Passed" hiện ghi trong report là từ firmware cũ; test nào không pass thì sửa lại bảng 4.1.
-- [ ] T7 trên board: gửi `{"corrupt": 0.05, "esp_every": 20}` tới `/api/cmd`, cân vài con, rồi gửi `{"corrupt": 0, "esp_every": 0}` để tắt. Ghi lại thống kê đường truyền.
-- [ ] T8: bấm giờ (hoặc quay video có đồng hồ) từ lúc tắt server tới lúc mái dừng và cổng đóng.
-- [ ] Chạy `python3 measure.py 300` trên Pi, trong lúc đó cân vài con và bật tắt thiết bị.
+### 0. Lưu lại thay đổi hiện tại
 
-### 2. Điền report
+- [ ] Commit việc dọn thư mục `chuong-heo-pi/` và file CSV 8,5 MB:
+  ```bash
+  git add -A chuong-heo README.md report progress.md .gitignore
+  git commit -m "Remove old prototype and unused fan/light models"
+  ```
+  **Xong khi:** `git status` không còn file nào trong `chuong-heo/`.
 
-- [ ] Mục 4.3–4.5: chép các bảng mà `measure.py` in ra.
-- [ ] Mục 4.6: so số đo với số thiết kế, kết luận lập lịch được hay không.
-- [ ] Hình 6: ảnh phần cứng có chú thích từng linh kiện. Thay Hình 4–5 bằng ảnh chụp khi cắm board thật.
-- [x] Mục 1.4: phần lấy từ tài liệu môn học. Đã điền theo file trên máy: template `YoloUNO_PlatformIO-DHT20_LCD` (file board, DHT20 + LCD), file mẫu `esp32_sample.cpp` (task nhận lệnh → hàng đợi → task điều khiển, có mutex), bài UART tuần 5 `protocol.py` (`find_port()`, kiểu tin JSON có ack). Nhóm đọc lại xem có thiếu gì không.
-- [ ] Mục 7: cột Status của bảng tự đánh giá.
-- [ ] Mục 8: phân công, tỉ lệ đóng góp, số commit của từng bạn.
-- [ ] Mục 9: xác nhận có dùng Gemini không; ghi mỗi bạn đã sửa, test và giải thích được phần nào.
+### 1. Nạp firmware mới cho ESP32
+
+- [ ] Nạp firmware:
+  ```bash
+  sudo systemctl stop chuong-heo        # chỉ cần nếu board đang cắm vào Pi
+  cd chuong-heo/esp32
+  pio run -t upload
+  ```
+  Serial Monitor hiện ký tự lạ là bình thường, vì firmware gửi khung nhị phân có CRC.
+  **Xong khi:** PlatformIO báo `SUCCESS`.
+
+### 2. Cập nhật code trên Pi
+
+- [ ] Chép code sang Pi và cài:
+  ```bash
+  scp -r chuong-heo pi@raspberrypi.local:~
+  ssh pi@raspberrypi.local
+  cd ~/chuong-heo/pi && bash install.sh
+  journalctl -u chuong-heo -f           # xem log, Ctrl+C để thoát
+  ```
+  - Muốn giữ đàn heo và cài đặt cũ: chép `config.json` và `barn.db` cũ vào `~/chuong-heo/pi/` **trước khi** chạy `install.sh`.
+  - Pi đang chạy bản cũ `chuong-heo-pi` cũng không sao, `install.sh` mới ghi đè service.
+- [ ] Kiểm tra:
+  - LCD hiện `P` ở cuối dòng 1.
+  - Web `http://<IP Pi>:8080` hiện số đo cảm biến.
+  - Mục "Trạng thái tác vụ (ESP32-S3 và Pi)" ở cuối trang có bảng 8 task của ESP32, khoảng 5 s sau khi kết nối.
+
+### 3. Chạy lại T1–T13 trên board (vừa test vừa quay video luôn)
+
+| Xong | Test | Làm gì | Cần thấy |
+|:-:|---|---|---|
+| [ ] | T1 | Cân heo mới 40 kg, 85 ngày | Cổng D4 mở, giữ 5 s, đóng; web hiện "Model AI trên ESP32 đang tính" rồi "khả năng đạt… 0%" |
+| [ ] | T2 | Cân 96 kg, 150 ngày | Cổng D8 mở rồi đóng, khoảng 96% |
+| [ ] | T3 | Lúc cổng đang mở, cân thêm 1 con | Báo "Đang có heo đi qua cổng" |
+| [ ] | T4 | Cân 300 kg, 60 ngày | Ra khu xuất bán, nhật ký ghi lý do |
+| [ ] | T5 | Lúc cổng đang mở, bấm Đóng cổng trên web | Nhật ký ghi "Cổng bị điều khiển tay, đã hủy phân loại" |
+| [ ] | T6 | Bấm nút BOOT | Đèn D7 chớp 10 s, có ghi bữa ăn |
+| [ ] | T7 | Chạy lệnh ở dưới bảng | Bảng "Đường truyền" có số khung sai CRC và số lần gửi lại, số lệnh mất = 0 |
+| [ ] | T8 | Mở cổng và chạy mái, rồi `sudo systemctl stop chuong-heo` | Khoảng 5 s sau mái dừng, cổng đóng, LCD hiện `!`. **Bấm giờ** |
+| [ ] | T9 | `sudo date -s "23:59:30"` rồi chờ qua 00:00 | Có file `reports/<ngày cũ>.json` |
+| [ ] | T10 | Rút dây DHT20, chờ 10 s, cắm lại | `i2c_err` tăng, hệ thống vẫn chạy, số đo trở lại |
+| [ ] | T11 | Làm ấm DHT20 lên trên 30 °C, rồi để nguội | Quạt bật trên 30 °C, chỉ tắt khi dưới 29 °C |
+| [ ] | T12 | Che LDR; nhỏ nước lên cảm biến mưa | Đèn chuồng bật; mái che ra rồi tự dừng |
+| [ ] | T13 | Thêm giờ ăn sớm hơn 1 phút so với giờ hiện tại | Tới giờ, đèn D7 chớp 10 s |
+
+Lệnh cho T7:
+```bash
+curl -H "Content-Type: application/json" -d '{"corrupt": 0.05, "esp_every": 20}' http://localhost:8080/api/cmd
+# cân 5–10 con, bật tắt quạt vài lần, rồi tắt chế độ làm hỏng khung:
+curl -H "Content-Type: application/json" -d '{"corrupt": 0, "esp_every": 0}' http://localhost:8080/api/cmd
+curl http://localhost:8080/api/tasks    # chép phần "link"
+```
+
+**Xong khi:** cả 13 test pass. Test nào fail thì sửa bảng 4.1 trong report, hoặc gửi log để sửa code.
+
+### 4. Đo số liệu cho mục 4.3–4.5
+
+- [ ] Chạy trên Pi, trong 5 phút đó cân vài con và bật tắt thiết bị:
+  ```bash
+  cd ~/chuong-heo/pi && python3 measure.py 300
+  ```
+  Script tạo file `measure_<ngày>_<giờ>.md`.
+- [ ] Điền vào report từ file đó: mục 4.3–4.5, mục 4.6 (đánh giá), số liệu T7 và thời gian T8.
+
+**Xong khi:** report không còn TODO trong mục 4.
+
+### 5. Ảnh và video
+
+- [ ] Ảnh phần cứng (Hình 6): chụp board, ghi chú tên từng linh kiện.
+- [ ] Ảnh màn hình web khi cắm board thật:
+  - [ ] cảnh cân heo (thay Hình 4)
+  - [ ] hồ sơ một con heo (thay Hình 5)
+  - [ ] bảng trạng thái tác vụ (bằng chứng E12, E14)
+- [ ] Video 5–10 phút, có đủ các element nhóm khai:
+
+  | Element | Cần quay |
+  |---|---|
+  | E01, E02, E04 | Bảng task trên web |
+  | E03 | T1 và T2 |
+  | E05 | T8 và T10 |
+  | E06 | LCD và DHT20 |
+  | E07 | Nút bấm, LDR, mưa, servo |
+  | E10 | T7 |
+  | E12, E14 | Dashboard |
+  | E13 | Báo cáo ngày (nút tải Markdown/CSV) |
+  | E16 | Xác suất AI chọn cổng |
+  | A02 | Cột core trong bảng task |
+
+Bỏ ảnh vào `report/figures/` rồi chèn vào report.
+
+### 6. Điền phần chỉ nhóm biết trong report
+
 - [ ] Trang bìa: Team ID, link GitHub, link video, ngày nộp.
-- [x] Kiểm tra lại tài liệu tham khảo [7]–[12]: cả 6 đều đúng năm, số trang. Đã thêm DOI cho [7], [8], [9]; ghi rõ [12] là bản pre-release 161204.
+- [ ] Mục 7: cột Status, đổi "TODO" thành "Done" cho element nào đã có bằng chứng.
+- [ ] Mục 8: mỗi bạn làm gì, tỉ lệ % đóng góp; số commit xem bằng `git shortlog -sn`.
+- [ ] Mục 9: có dùng Gemini không; mỗi bạn đã sửa, test và giải thích được phần nào.
 - [ ] Hỏi thầy: nối Serial qua cổng USB có được tính là UART cho M3 và E10 không.
-- [ ] Xóa phần ghi chú ở đầu file, xuất PDF tên `ENG318_<TeamID>_FinalProject.pdf`.
+- [ ] Xóa khối ghi chú ở đầu file report, xuất PDF tên `ENG318_<TeamID>_FinalProject.pdf`.
 
-### 3. Video và demo
+Kiểm tra còn sót bao nhiêu chỗ:
+```bash
+grep -c TODO report/ENG318_TeamID_FinalProject.md
+```
+**Xong khi:** kết quả là 0.
 
-- [ ] Video 5–10 phút trên phần cứng thật, có đủ mọi element nhóm khai trong bảng tự đánh giá:
-  - E01, E02, E04: bảng task trên dashboard
-  - E03: FSM cổng
-  - E05: rút USB và rút DHT20
-  - E06: DHT20 và LCD
-  - E07: ADC, nút, PWM
-  - E10: thống kê đường truyền
-  - E12, E14: dashboard
-  - E13: báo cáo ngày
-  - E16: AI chọn cổng
-  - A02: số liệu tải trên từng core
-- [ ] Mỗi bạn chuẩn bị giải thích phần mình làm cho buổi demo tuần 15.
+### 7. Nộp bài
+
+- [ ] Mỗi bạn commit phần mình làm (đề yêu cầu lịch sử commit phải cho thấy cả hai), rồi `git push`.
+- [ ] Repo để public, hoặc share cho thầy.
+- [ ] Tuần 15, demo: mỗi bạn chuẩn bị giải thích phần mình phụ trách. Câu dễ bị hỏi: vì sao chọn mức ưu tiên các task, FSM chạy ra sao, CRC và gửi lại hoạt động thế nào, RMS bound là gì.
+- [ ] Tuần 16: nộp PDF, link GitHub và video lên LMS.
 
 ## Mốc thời gian (theo đề)
 
