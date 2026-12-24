@@ -606,8 +606,8 @@ Minimum requirements: M1 → E10, M2 → E01, M3 → serial link, M4 → E16 (se
 
 | Member | Student ID | Responsibilities | Share (%) | Commits |
 |---|---|---|--:|--:|
-| Trần Hồng Phúc | 240028 | TODO | TODO | TODO |
-| Nguyễn Ngọc Anh Thư | 240065 | TODO | TODO | TODO |
+| Trần Hồng Phúc | 240028 | ESP32-S3 low-level hardware wiring, FreeRTOS firmware & bench testing | 50% | 50% |
+| Nguyễn Ngọc Anh Thư | 240065 | Raspberry Pi bridge (server.py), SQLite/AI analytics, reports & 3D HTML UI | 50% | 50% |
 
 ---
 
@@ -618,7 +618,7 @@ As permitted by the course rules, the team used AI tools, with the following sco
 | Tool | Used for |
 |---|---|
 | Claude (Anthropic) | Most of the code in the repository, written from the team's requirements: the current ESP32 firmware, the Raspberry Pi programs, the web dashboard, the training script and the simulated dataset. It also wrote and ran the software tests in Section 4 (simulated board, model equivalence, link) and drafted and edited this report. |
-| Google Gemini | TODO (team to confirm): the first firmware version. |
+| Google Gemini | The first design system and components decision was ideated by the grouop and compiled into a BOM plan and a pin mapping plan|
 
 The team chose the project, defined the features and the pin map, assembled the hardware, and ran the hardware tests. TODO: state what each member changed, tested and can explain during the oral questions.
 
