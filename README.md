@@ -72,8 +72,7 @@ chuong-heo/                 Final version (described in the report)
     ├── thu_model.py        Try the model in a terminal
     ├── install.sh          Install + systemd service
     ├── web/                3D dashboard (three.js)
-    └── *_mo_phong.csv      Simulated training data
-chuong-heo-pi/              Earlier prototype (threshold sorting, growth model on the Pi)
+    └── heo_so_ky_mo_phong.csv   Simulated weighing data (1,500 virtual pigs)
 report/                     Report source (Markdown) and figures
 ```
 

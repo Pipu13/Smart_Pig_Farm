@@ -61,7 +61,7 @@ Ký tự cuối dòng 1 của LCD: `P` là đang nối với Pi, `!` là mất l
 
 ## Giới hạn cần nêu trong báo cáo
 
-- Hai file CSV train là DỮ LIỆU MÔ PHỎNG, các con số sai số và F1 chưa nói được gì về heo thật.
+- File CSV train (heo_so_ky_mo_phong.csv) là DỮ LIỆU MÔ PHỎNG, các con số sai số và F1 chưa nói được gì về heo thật.
 - Lượng cám là số tính toán, mạch không có cân cám. FCR là ước tính.
 - Vị trí mái che ước tính theo thời gian servo chạy.
 - Phần sức khỏe chỉ nhắc lịch và dấu hiệu, không chẩn đoán, không kê thuốc hay liều.

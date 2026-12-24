@@ -98,6 +98,9 @@ Cập nhật: 24/12/2026
 
 - `README.md` ở thư mục gốc viết lại bằng tiếng Anh cho GitHub. `chuong-heo/README.md` (tiếng Việt) cập nhật theo code mới.
 - Thêm `.gitignore` để không đưa `barn.db`, `config.json`, `model.joblib`, `reports/`, `.pio/` lên GitHub.
+- Dọn code:
+  - Xóa thư mục `chuong-heo-pi/` (prototype cũ, đã được `chuong-heo/` thay thế). `install.sh` của nó tạo cùng service `chuong-heo` trên cùng cổng 8080, lỡ chạy sẽ ghi đè bản chính. Cần lại thì lấy từ lịch sử git, ví dụ `git checkout d9df0f7 -- chuong-heo-pi`.
+  - Xóa 2 model quạt/đèn không dùng tới trong `train.py`, cùng file dữ liệu 8,5 MB `chuong_heo_training_mo_phong.csv`. Train lại cho ra `model.h` giống hệt, test vẫn pass.
 
 ## Việc còn lại
 

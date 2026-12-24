@@ -7,9 +7,8 @@
   growth    mạng nơ-ron 8 nơ-ron ẩn: số ký, tuổi -> tăng trọng 14 ngày tới (dùng khi heo mới nhập)
   mix_days  số ngày theo dõi để số đo thật nặng ngang model khi trộn
   sell_new, sell_old   phân loại: 14 ngày tới có đạt mục tiêu xuất bán không
-  fan, light           học từ chuong_heo_training_mo_phong.csv, chỉ để thử trong thu_model.py
 
-HAI FILE CSV LÀ DỮ LIỆU MÔ PHỎNG: heo lớn quanh đường tăng trọng NRC 2012, cộng khác biệt giữa các con,
+heo_so_ky_mo_phong.csv LÀ DỮ LIỆU MÔ PHỎNG: heo lớn quanh đường tăng trọng NRC 2012, cộng khác biệt giữa các con,
 12% chậm lớn, dao động theo tuần và sai số cân.
 """
 import sys
@@ -24,12 +23,11 @@ from sklearn.metrics import f1_score
 from sklearn.neural_network import MLPRegressor
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
-from sklearn.tree import DecisionTreeClassifier
 
 import analytics as A
 
 HERE = Path(__file__).resolve().parent
-PIG_CSV, ENV_CSV = HERE / "heo_so_ky_mo_phong.csv", HERE / "chuong_heo_training_mo_phong.csv"
+PIG_CSV = HERE / "heo_so_ky_mo_phong.csv"
 
 
 def make_csv(n=1500, seed=7):
@@ -120,13 +118,6 @@ def main():
         out[name + "_f1"] = float(f1_score(e, p))
         print("  %-20s %.3f" % (label, out[name + "_f1"]))
 
-    if ENV_CSV.exists():
-        v = pd.read_csv(ENV_CSV)
-        t1, t2 = v[v["split"] == "train"], v[v["split"] == "test"]
-        print("\nQUẠT và ĐÈN (học lại luật trong file mô phỏng):")
-        for name, cols, lab in (("fan", ["temp", "hum", "fan"], "target_fan"), ("light", ["ldr", "hour", "light"], "target_light")):
-            out[name] = DecisionTreeClassifier(max_depth=6, class_weight="balanced", random_state=0).fit(t1[cols].to_numpy(float), t1[lab])
-            print("  %-6s F1 %.3f" % (name, f1_score(t2[lab], out[name].predict(t2[cols].to_numpy(float)))))
     joblib.dump(out, HERE / "model.joblib")
     print("\nĐã lưu model.joblib. Thử: python3 thu_model.py")
     export_header(out, ESP_HEADER)
