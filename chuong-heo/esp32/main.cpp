@@ -108,7 +108,7 @@ struct Shared {
 static Shared shared;
 
 // ---------------- RTOS objects ----------------
-enum EvType : uint8_t { EV_WEIGH, EV_SET, EV_CFG, EV_AI_DONE, EV_TIMER, EV_LINK_LOST, EV_LINK_UP, EV_SENSOR };
+enum EvType : uint8_t { EV_WEIGH, EV_SET, EV_KEY, EV_CFG, EV_AI_DONE, EV_TIMER, EV_LINK_LOST, EV_LINK_UP, EV_SENSOR };
 enum SetMask : uint8_t { M_S1 = 1, M_S2 = 2, M_S3 = 4, M_FAN = 8, M_LIGHT = 16, M_ALARM = 32 };
 
 struct CtrlEvent {
@@ -121,6 +121,7 @@ struct CtrlEvent {
   int8_t gate;          // EV_WEIGH: 2 or 3 if the Pi names the gate, else 0
   int16_t v[6];         // EV_SET values: s1, s2, s3, fan, light, alarm; EV_CFG: c2, o2, c3, o3, hold s, fanTh x10
   uint32_t us;          // EV_AI_DONE: inference time
+  char key;             // EV_KEY: one-character manual keyboard command
 };
 struct AiJob { int32_t id; float kg, age, goal, adg; bool hasAdg; };
 struct TxItem { uint16_t len; char data[TX_MAX]; };
@@ -308,6 +309,34 @@ struct Control {
           if (e.mask & M_ALARM) s.alarm = e.v[5];
         });
         break;
+      case EV_KEY: {
+        // Preserve File 2's keyboard controls, but route every output change
+        // through the Control task so it remains the only actuator writer.
+        const char k = e.key;
+        if ((k == 'e' || k == 'r' || k == 't' || k == 'g' || k == 's') && st != S_IDLE)
+          enter(S_IDLE, "manual");
+        change([&](Shared &s) {
+          switch (k) {
+            case 'q': s.s1 = max(-3, s.s1 - 1); break;
+            case 'w': s.s1 = min( 3, s.s1 + 1); break;
+            case 'e': s.s2 = max(0, s.s2 - 15); break;
+            case 'r': s.s2 = min(180, s.s2 + 15); break;
+            case 't': s.s3 = max(0, s.s3 - 15); break;
+            case 'g': s.s3 = min(180, s.s3 + 15); break;
+            case 'f': s.fan = !s.fan; break;
+            case 'l': s.light = !s.light; break;
+            case 'k': s.alarm = !s.alarm; break;
+            case 's':
+              s.s1 = 0; s.s2 = 0; s.s3 = 0;
+              s.fan = false; s.light = false; s.alarm = false;
+              break;
+          }
+        });
+        Shared s = snapshot();
+        sendf("{\"type\":\"ack\",\"key\":\"%c\",\"s1\":%d,\"s2\":%d,\"s3\":%d,\"fan\":%d,\"light\":%d,\"alarm\":%d}",
+              k, s.s1, s.s2, s.s3, s.fan, s.light, s.alarm);
+        break;
+      }
       case EV_CFG:
         cfg.closed[2] = e.v[0]; cfg.opened[2] = e.v[1];
         cfg.closed[3] = e.v[2]; cfg.opened[3] = e.v[3];
@@ -458,8 +487,16 @@ static void parseByte(uint8_t b, uint32_t now) {
   }
 }
 
+static bool isManualKey(char c) {
+  return c == 'q' || c == 'w' || c == 'e' || c == 'r' ||
+         c == 't' || c == 'g' || c == 'f' || c == 'l' ||
+         c == 'k' || c == 's';
+}
+
 void taskCommRx(void *) {
   TickType_t wake = xTaskGetTickCount();
+  char keyLine[8] = {0};
+  size_t keyLen = 0;
   uint32_t lastFrameMs = millis(), lastCount = 0;
   bool up = false;
   for (;;) {
@@ -469,8 +506,31 @@ void taskCommRx(void *) {
     if (rx.st != RxParser::WAIT && now - rx.lastByte > FRAME_GAP_MS) { LINK_INC(cutOff); rx.st = RxParser::WAIT; }
     int budget = 512;  // bounded work per period
     while (Serial.available() > 0 && budget-- > 0) {
+      uint8_t b = (uint8_t)Serial.read();
       rx.lastByte = now;
-      parseByte((uint8_t)Serial.read(), now);
+
+      // In WAIT state, accept File 2's plain one-key-per-line USB commands.
+      // Bytes inside an 0xAA framed packet are never interpreted as keys.
+      if (rx.st == RxParser::WAIT && b != 0xAA) {
+        if (b == '\r') continue;
+        if (b == '\n') {
+          if (keyLen == 1 && isManualKey(keyLine[0])) {
+            CtrlEvent e{};
+            e.type = EV_KEY;
+            e.key = keyLine[0];
+            xQueueSend(ctrlQ, &e, pdMS_TO_TICKS(20));
+          }
+          keyLen = 0;
+          continue;
+        }
+        if (keyLen < sizeof(keyLine) - 1) keyLine[keyLen++] = (char)b;
+        else keyLen = 0;  // discard overlong/non-key input until the next newline
+        continue;
+      }
+
+      // A binary frame start takes priority over any unfinished text line.
+      if (rx.st == RxParser::WAIT && b == 0xAA) keyLen = 0;
+      parseByte(b, now);
     }
     uint32_t frames;
     taskENTER_CRITICAL(&statMux);
