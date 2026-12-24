@@ -187,7 +187,7 @@ curl http://localhost:8080/api/tasks    # chép phần "link"
   **Xong khi:** dòng AI trong bảng có Runs > 0 và dòng "Inference time" có số.
 - [ ] Đo thời gian về trạng thái an toàn (T8) bằng đồng hồ hoặc video, điền vào dòng "Response time with the Pi disconnected".
 - [ ] Số liệu T7 trên board thật (từ `curl .../api/tasks`, phần "link") điền vào chỗ TODO cuối mục 4.1.
-- [ ] Mục 4.6: so sánh số đo với giá trị thiết kế, nhận xét stack. Task Display chỉ còn **596 byte** stack trống (trên 3072), thấp nhất. Hoặc tăng lên 4096 trong `main.cpp` rồi nạp lại, hoặc giải thích trong 4.6 là vẫn dư khoảng 19%. Gửi file đo mới cho Claude để viết giúp đoạn này.
+- [ ] Mục 4.6: so sánh số đo với giá trị thiết kế, nhận xét stack. Task Display chỉ còn **596 byte** stack trống (trên 3072), thấp nhất. Hoặc tăng lên 4096 trong `main.cpp` rồi nạp lại, hoặc giải thích trong 4.6 là vẫn dư khoảng 19%.
 
 **Xong khi:** report không còn TODO trong mục 4.
 

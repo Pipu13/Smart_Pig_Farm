@@ -12,3 +12,5 @@ chuong-heo/pi/*.tmp
 chuong-heo/pi/model.joblib
 chuong-heo/pi/reports/
 .DS_Store
+
+.claude/
