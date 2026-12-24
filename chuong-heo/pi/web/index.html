@@ -207,6 +207,12 @@ summary::after{content:"+";margin-left:auto;font-size:22px}details[open] summary
 <p class="note">Servo mái che quay liên tục và không báo vị trí về, nên phần trăm che là ước tính theo thời gian chạy. Đo thời gian mái đi hết hành trình ở tốc độ 3 rồi nhập vào đây. Cổng mở ngược chiều thì đổi góc đóng và góc mở cho nhau.</p>
 <div class="f" id="cfgf"><label for="kgOut">Cân nặng mục tiêu khi bán (kg)</label><input id="kgOut" type="number" min="30" max="200" step="1"><label for="sortAI">Để model AI chọn khu</label><input id="sortAI" type="checkbox"><label for="kgSell">Mốc số ký khi không dùng AI</label><input id="kgSell" type="number" min="1" max="500" step="1"><label for="hold">Giữ cổng mở (giây)</label><input id="hold" type="number" min="1" max="120" step="1"></div></details>
 <details id="logbox"><summary>Nhật ký Serial</summary><pre id="log" tabindex="0"></pre></details>
+<details id="taskbox"><summary>Trạng thái tác vụ (ESP32-S3 và Pi)</summary><div id="tasks"><p class="note">Đang chờ số liệu…</p></div></details>
+<style>
+#tasks{font-size:13px;padding-bottom:14px;overflow-x:auto}#tasks h3{font-size:15px;margin:10px 0 4px}
+#tasks table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}#tasks th,#tasks td{padding:3px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+#tasks th:first-child,#tasks td:first-child{text-align:left}#tasks p{margin:4px 0;color:var(--soft)}
+</style>
 </div>
 </main></div>
 
@@ -248,8 +254,10 @@ function onMsg(m){
   else if(m.type==='saved')toast(m.text);
   else if(m.type==='hist'){hist.temp=m.temp;hist.hum=m.hum}
   else if(m.type==='error')toast(m.text);
-  else if(m.type==='telemetry'||m.type==='ack'){
-    log('← '+JSON.stringify(m));if(!st){if(m.type==='ack')return;st={}}
+  else if(m.type==='tasks')drawTasks(m);
+  else if(m.type==='fsm'||m.type==='ai'||m.type==='btn')log('← '+JSON.stringify(m));
+  else if(m.type==='telemetry'||m.type==='out'){
+    log('← '+JSON.stringify(m));if(!st){if(m.type==='out')return;st={}}
     lastRx=performance.now();
     for(const k of ['temp','hum','rain_ao','rain_do','ldr','i2c_err','s1','s2','s3','fan','light','alarm'])if(Number.isFinite(m[k]))st[k]=m[k];
     for(const k in pend)if(st[k]===pend[k].v)delete pend[k];
@@ -401,7 +409,7 @@ function line(id,a){
   let lo=Math.min(...a),hi=Math.max(...a);if(hi-lo<2){const c=(hi+lo)/2;lo=c-1;hi=c+1}
   e.innerHTML=`<polyline fill="none" stroke="var(--on)" stroke-width="2" stroke-linejoin="round" points="${a.map((v,i)=>(i/(a.length-1)*w).toFixed(1)+','+(26-(v-lo)/(hi-lo)*24).toFixed(1)).join(' ')}"/>`;
 }
-const PH={prep:k=>'Đang đóng cổng còn lại',open:k=>`Servo ${k[1]} đang mở cổng`,hold:()=>'Cổng mở, heo đang đi qua',close:k=>`Servo ${k[1]} đang đóng cổng`};
+const PH={infer:()=>'Model AI trên ESP32 đang tính',prep:k=>'Đang đóng cổng còn lại',open:k=>`Servo ${k[1]} đang mở cổng`,hold:()=>'Cổng mở, heo đang đi qua',close:k=>`Servo ${k[1]} đang đóng cổng`};
 function drawWeigh(){
   const l=pigs.reduce((a,b)=>!a||b.n>a.n?b:a,null),x=sort||l&&{id:l.id,k:l.k,kg:l.kg};
   $('r1').textContent=x?`Heo số ${x.id}, ${fkg(x.kg)}: ${CL[x.k].toLowerCase()}`:'Chưa có con nào';
@@ -470,6 +478,17 @@ function drawRules(){
   $('q-light').textContent=`Mũi tên đỏ là số đang đo: ${v(st?.ldr)}${st?dark()?', trời tối':', trời sáng':''}`;
   $('q-rain').textContent=`Mũi tên đỏ là số đang đo: ${v(st?.rain_ao)}${st?raining()?', đang mưa':', khô ráo':''}`;
   $('q-fan').textContent=`Đang đo ${v(st?.temp,' °C')}, tắt lại khi dưới ${v(cfg.fanTh-1,' °C')}`;
+}
+function drawTasks(m){
+  const esc=v=>v===null||v===undefined?'—':String(v).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);
+  const tb=(head,rows)=>`<table><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`;
+  const e=m.esp,l=m.link;let h='<h3>ESP32-S3, FreeRTOS</h3>';
+  h+=e?tb(['Tác vụ','Ưu tiên','Chu kỳ','Core','Lần chạy','TB (µs)','Max (µs)','Stack trống (B)'],e.tasks.map(t=>[t.name,t.prio,t.period_ms?t.period_ms+' ms':'sự kiện',t.core,t.runs,t.mean_us,t.max_us,t.stack_free]))+
+    `<p>Chạy ${esc(e.up_s)} s · heap trống ${esc(e.heap)} B (thấp nhất ${esc(e.heap_min)} B) · khung nhận ${esc(e.link.rx)}, sai CRC ${esc(e.link.crc)}, trùng ${esc(e.link.dup)}, rớt hàng đợi ${esc(e.link.drop)}</p>`
+    :'<p>'+(demo?'Board mô phỏng không có số đo thời gian thật.':'Chưa nhận bản tin thống kê từ ESP32 (5 giây một lần).')+'</p>';
+  h+='<h3>Raspberry Pi, rtos.py</h3>'+tb(['Tác vụ','Ưu tiên','Kích hoạt','Lần chạy','TB (µs)','Max (µs)','Tải (%)'],m.pi.map(t=>[t.name,t.prio,t.release,t.runs,t.mean_us,t.max_us,t.load]));
+  h+=`<h3>Đường truyền</h3><p>Gửi ${l.sent}, gửi lại ${l.resent}, mất ${l.lost}, sai CRC ${l.bad_crc} · khứ hồi trung vị ${esc(l.rtt_med_ms)} ms, 95% ${esc(l.rtt_p95_ms)} ms`+(m.ai.n?` · suy luận ESP32 TB ${m.ai.mean_us} µs, max ${m.ai.max_us} µs`:'')+'</p>';
+  $('tasks').innerHTML=h;
 }
 function draw(){
   for(const[k,n]of DEV){const on=!!want(k),b=$('b-'+k),g=$('g-'+k);

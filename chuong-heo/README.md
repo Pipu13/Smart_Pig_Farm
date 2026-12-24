@@ -1,17 +1,23 @@
 # Chuồng heo thông minh: ESP32-S3 + Raspberry Pi
 
-    ESP32-S3 (FreeRTOS)  --USB Serial JSON-->  Raspberry Pi (server.py)  --WebSocket/HTTP-->  trình duyệt, terminal
-    cảm biến, LCD, servo,                      SQLite, dự báo AI, báo cáo ngày
-    quạt, đèn, phím test
+    ESP32-S3 (FreeRTOS, 8 task)  --USB Serial, khung CRC-->  Raspberry Pi (server.py)  --WebSocket/HTTP-->  trình duyệt, terminal
+    cảm biến, LCD, servo, quạt, đèn,                        SQLite, dự báo, báo cáo ngày,
+    máy trạng thái cổng, AI chọn khu                        bộ lập lịch rtos.py
 
 | File | Việc |
 |---|---|
-| `esp32/main.cpp` | đọc cảm biến, LCD, nhận lệnh JSON, điều khiển servo, quạt, đèn |
+| `esp32/main.cpp` | 8 task FreeRTOS: cảm biến, LCD, nút, máy trạng thái cổng, AI, khung CRC, thống kê |
+| `esp32/model.h` | model dạng C cho ESP32, do `train.py` xuất ra |
+| `esp32/platformio.ini` | project PlatformIO cho YoloUNO: `cd esp32 && pio run -t upload` |
+| `pi/link.py` | khung truyền: CRC-16, xác nhận, gửi lại, nhịp tim |
+| `pi/rtos.py` | bộ lập lịch theo ưu tiên, hàng đợi, semaphore, đo thời gian task |
+| `pi/measure.py` | đo trên board thật cho mục 4 của báo cáo: `python3 measure.py 300` |
+| `tests/` | so model C với scikit-learn; test đường truyền khi khung bị hỏng |
 | `pi/server.py` | đầu mối duy nhất: Serial, WebSocket, HTTP API, tự động theo ngưỡng |
 | `pi/db.py` | SQLite `barn.db`, 4 heo mẫu |
 | `pi/analytics.py` | tăng trọng, phân loại, khẩu phần, FCR, bất thường, gợi ý thuốc và vaccine |
 | `pi/report.py` | báo cáo ngày JSON, Markdown, CSV |
-| `pi/train.py` | train `model.joblib`, dùng thêm lần cân thật trong `barn.db` |
+| `pi/train.py` | train `model.joblib` và xuất `esp32/model.h`, dùng thêm lần cân thật trong `barn.db` |
 | `pi/thu_model.py` | thử model trong terminal |
 | `pi/demo_can.py` | nhập cân, cho ăn trong terminal |
 | `pi/web/` | giao diện 3D |
@@ -29,15 +35,19 @@ Giữ dữ liệu bản cũ: chép `config.json` cũ vào `pi/` TRƯỚC khi ch�
 
 Chạy thử không cần board: `python3 server.py --demo` (dữ liệu riêng, không đụng `barn.db`).
 
-## Phím test trên ESP32 (Serial Monitor 115200, gõ phím rồi Enter)
+## Nạp firmware
 
-`q`/`w` mái che, `e`/`r` cổng nuôi lớn, `t`/`g` cổng xuất bán, `f` quạt, `l` đèn, `k` đèn cho ăn, `s` tắt hết.
+    cd esp32 && pio run -t upload
+
+Nếu board đang cắm vào Pi thì tắt service trước: `sudo systemctl stop chuong-heo`. Firmware chỉ nhận khung có CRC
+nên không gõ lệnh tay qua Serial Monitor được nữa; điều khiển qua web hoặc `curl` tới `/api/cmd`.
+Ký tự cuối dòng 1 của LCD: `P` là đang nối với Pi, `!` là mất liên lạc (sau 5 giây board tự về trạng thái an toàn).
 
 ## AI hoạt động thế nào
 
 1. Heo mới: mạng nơ-ron 8 nơ-ron ẩn đoán tăng trọng 14 ngày tới từ số ký và tuổi.
 2. Heo cân lại: trộn số đo thật với model. Trọng số của số đo = ngày theo dõi / (ngày theo dõi + `mix_days`); `mix_days` chọn trên tập val.
-3. Chọn cổng: hồi quy logistic đoán heo có đạt cân nặng mục tiêu trong 14 ngày tới không. Số liệu ngoài vùng đã học thì dùng mốc số ký.
+3. Chọn cổng: hồi quy logistic chạy TRÊN ESP32 (task AI, `model.h`) đoán heo có đạt cân nặng mục tiêu trong 14 ngày tới không. Số liệu ngoài vùng đã học thì Pi chỉ định cổng theo mốc số ký.
 4. Khẩu phần: bảng NRC 2012 theo số ký, chỉnh theo tăng trọng dự đoán và ngày muốn bán (trong khoảng 80-110% khả năng).
 5. Bất thường: sụt cân, chậm lớn, thấp hơn dự báo, số cân vô lý.
 

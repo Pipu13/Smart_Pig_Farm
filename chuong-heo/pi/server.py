@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Đầu mối duy nhất của chuồng heo: ESP32-S3 (USB Serial, JSON từng dòng) <-> trình duyệt (WebSocket) và HTTP API.
+"""Đầu mối duy nhất của chuồng heo: ESP32-S3 (USB Serial, khung có CRC, xem link.py) <-> trình duyệt (WebSocket) và HTTP API.
 
   python3 server.py           chạy với board thật
   python3 server.py --demo    board mô phỏng, dữ liệu riêng (barn_demo.db), không cần ESP32
 
-Biến môi trường (không bắt buộc): BARN_PORT (cổng Serial), BARN_HTTP_PORT (mặc định 8080).
+Biến môi trường (không bắt buộc): BARN_PORT (cổng Serial), BARN_HTTP_PORT (mặc định 8080),
+BARN_CORRUPT (chỉ để test T7: tỉ lệ khung gửi đi bị làm hỏng, ví dụ 0.05).
 
-HTTP API:  GET  /api/state  /api/pigs  /api/pigs/<số>  /api/report?day=2026-12-24&fmt=json|md|csv
+Các tác vụ trên Pi chạy trong bộ lập lịch rtos.py (ưu tiên cao chạy trước):
+  Dispatch 6 (hàng đợi rx), Link 5 (100 ms), Roof 4 (50 ms), Feeder 3 (200 ms),
+  Logger 2 (hàng đợi log), Clock 1 (1 s), Monitor 1 (2 s).
+
+HTTP API:  GET  /api/state  /api/pigs  /api/pigs/<số>  /api/tasks  /api/report?day=2026-12-24&fmt=json|md|csv
            POST /api/cmd    cùng lệnh JSON với WebSocket, ví dụ {"weigh": 42, "age": 88}
 
 Servo:  s1 = mái che mưa, quay liên tục, giá trị là tốc độ -3..3
@@ -34,13 +39,14 @@ from aiohttp import WSMsgType, web
 import analytics
 import report
 from db import DB
+from link import Link, Parser, encode
+from rtos import Kernel
 
 HERE = Path(__file__).resolve().parent
 LIMITS = {"s1": (-3, 3), "s2": (0, 180), "s3": (0, 180), "fan": (0, 1), "light": (0, 1), "alarm": (0, 1)}
 ROOF = "s1"
 GATES = ("s2", "s3")
 GAP = 100      # vùng đệm quanh ngưỡng A0 và LDR để thiết bị không bật tắt liên tục
-SWING_S = 1.0  # giây chờ cổng xoay xong
 FEED_S = 10  # đèn báo cho ăn chớp bao nhiêu giây
 NUM = {"d1": (0.5, 120), "dry": (1, 3600), "rainTh": (0, 4095), "ldrTh": (0, 4095), "fanTh": (0, 60),
        "c2": (0, 180), "o2": (0, 180), "c3": (0, 180), "o3": (0, 180),
@@ -57,6 +63,8 @@ DEFAULT = {"n1": "Mái che mưa", "n2": "Cổng nuôi lớn", "n3": "Cổng xu�
            "hold": 5.0,                     # giữ cổng mở cho heo đi qua (giây)
            "feeds": ["06:30", "11:00", "17:00"]}
 STALE = 4.0  # giây không có telemetry thì coi như mất dữ liệu
+ESP_TASKS = (("Control", 5, 0, 1), ("CommRx", 4, 10, 0), ("Input", 4, 20, 1), ("AI", 3, 0, 1),
+             ("Sensor", 3, 500, 1), ("CommTx", 2, 0, 0), ("Display", 1, 0, 0), ("Stats", 1, 5000, 0))  # tên, ưu tiên, chu kỳ ms (0 = sự kiện), core
 
 
 def set_cfg(cfg, c):
@@ -106,30 +114,97 @@ def same_site(req):
 
 
 class SimBoard:
-    """Đóng vai ESP32 khi chạy --demo: nhận cùng lệnh và gửi cùng telemetry với main.cpp."""
+    """Đóng vai ESP32 khi chạy --demo: cùng khung CRC, cùng lệnh, cùng máy trạng thái cổng và model như main.cpp.
+    Không gửi số đo thời gian task vì đó phải là số đo trên board thật."""
 
     def __init__(self, barn):
         self.barn, self.wet, self.light = barn, False, 3300
         self.st = {"s1": 0, "s2": 0, "s3": 0, "fan": 0, "light": 0, "alarm": 0}
         self.temp, self.hum = 29.5, 68.0
+        self.parser, self.seq, self.fsm, self.timer = Parser(), 0, "idle", None
+        self.cfg = {"c2": 0, "o2": 180, "c3": 0, "o3": 180, "hold": 5}
+        self.job, self.k, self.p = {}, "s2", -1.0
 
     def say(self, m):
-        self.barn.on_line(json.dumps(m).encode())
+        frame = encode(self.seq, json.dumps(m, separators=(",", ":")).encode())
+        self.seq = (self.seq + 1) % 256
+        self.barn.loop.call_later(0.005, self.barn.on_bytes, frame)
+
+    def out(self):
+        self.say(dict(self.st, type="out"))
 
     def write(self, data):
-        self.st.update(json.loads(data))
-        self.barn.loop.call_later(0.05, self.say, dict(self.st, type="ack", key="*"))
+        for seq, payload in self.parser.feed(data):
+            m = json.loads(payload)
+            if "hb" in m:
+                continue
+            self.say({"type": "ack", "ack": seq})
+            if "weigh" in m:
+                self.weigh(m["weigh"])
+            elif "cfg" in m:
+                self.cfg.update(m["cfg"])
+            elif not ({"stats_reset", "corrupt"} & set(m)):
+                if ("s2" in m or "s3" in m) and self.fsm != "idle":
+                    self.enter("idle", "manual")
+                self.st.update({k: v for k, v in m.items() if k in self.st})
+                self.out()
 
     def flush(self):
         pass
 
+    def weigh(self, w):
+        if self.fsm != "idle":
+            return self.say({"type": "fsm", "st": self.fsm, "id": w["id"], "err": "busy"})
+        self.job, self.p = w, -1.0
+        if w.get("gate") in (2, 3) or w["kg"] >= w["goal"]:
+            self.k = "s%d" % (w.get("gate") or 3)
+            return self.enter("prep", "pi" if w.get("gate") else "at_goal")
+        m = self.barn.brain.m
+        x = [w["goal"] - w["kg"], w["age"]] + ([w["adg"]] if "adg" in w else [])
+        self.p = float(m["sell_old" if "adg" in w else "sell_new"].predict_proba([x])[0][1])
+        self.k = "s3" if self.p >= 0.5 else "s2"
+        self.say({"type": "ai", "id": w["id"], "p": round(self.p, 6), "us": 0})
+        self.enter("prep")
+
+    def enter(self, st, why=None):
+        if self.timer:
+            self.timer.cancel()
+        self.fsm, other, later = st, "s2" if getattr(self, "k", "s2") == "s3" else "s3", None
+        if st == "prep":
+            if self.st[other] == self.cfg["c" + other[1]]:
+                self.fsm = "prep"
+                self.report(why)
+                return self.enter("open")
+            self.st[other] = self.cfg["c" + other[1]]
+            later = (1.0, "open")
+        elif st == "open":
+            self.st[self.k] = self.cfg["o" + self.k[1]]
+            later = (1.0, "hold")
+        elif st == "hold":
+            later = (self.cfg["hold"], "close")
+        elif st == "close":
+            self.st[self.k] = self.cfg["c" + self.k[1]]
+            later = (1.0, "idle")
+        if st in ("prep", "open", "close"):
+            self.out()
+        self.timer = later and self.barn.loop.call_later(later[0], self.enter, later[1])
+        self.report(why)
+
+    def report(self, why):
+        m = {"type": "fsm", "st": self.fsm, "id": self.job.get("id"), "k": getattr(self, "k", ""), "p": round(self.p, 4), "us": 0}
+        if why:
+            m["why"] = why
+        self.say(m)
+
     async def run(self):
         self.barn.on_open(self)
         j = lambda a: random.uniform(-a, a)
+        t0 = time.monotonic()
         while True:
             self.temp += ((25.5 if self.wet else 32) - 2.5 * self.st["fan"] - self.temp) * 0.02 + j(0.05)
             self.hum += ((88 if self.wet else 68) - 6 * self.st["fan"] - self.hum) * 0.02 + j(0.25)
-            self.say(dict(self.st, type="telemetry", temp=round(self.temp, 1), hum=round(self.hum, 1), rain_do=int(not self.wet), i2c_err=0,
+            self.say(dict(self.st, type="telemetry", ms=int((time.monotonic() - t0) * 1000), temp=round(self.temp, 1), hum=round(self.hum, 1),
+                          rain_do=int(not self.wet), i2c_err=0, fsm=self.fsm, link=1,
                           rain_ao=int((1100 if self.wet else 3900) + j(60)), ldr=max(0, min(4095, int(self.light + j(30))))))
             await asyncio.sleep(0.5)
 
@@ -173,6 +248,20 @@ class Barn:
         self.ser = None
         self.closing = False
         self.loop = None
+        self.link = Link(self.raw_write, corrupt=float(os.environ.get("BARN_CORRUPT", 0) or 0))
+        self.link.on_lost = self.on_lost
+        self.esp_stats = None                  # bản tin stats mới nhất của ESP32
+        self.esp_ms = 0                        # thời gian chạy của ESP32, giảm xuống nghĩa là board vừa khởi động lại
+        self.ai_us = deque(maxlen=1000)        # thời gian suy luận trên ESP32
+        self.k = Kernel()
+        self.rxq, self.logq = self.k.queue("rx", 512), self.k.queue("log", 512)
+        self.k.on_queue("Dispatch", 6, self.rxq, self.on_msg)
+        self.k.periodic("Link", 5, 0.1, lambda now: self.ser and self.link.tick())
+        self.k.periodic("Roof", 4, 0.05, self.roof_task)
+        self.k.periodic("Feeder", 3, 0.2, self.feed_step)
+        self.k.on_queue("Logger", 2, self.logq, lambda job: job())
+        self.k.periodic("Clock", 1, 1.0, self.clock_step)
+        self.k.periodic("Monitor", 1, 2.0, lambda now: self.cast(self.task_msg()))
         try:
             self.fed = str(saved.get("fed", ""))
             self.roof = min(1.0, max(0.0, float(saved.get("roof", 0))))
@@ -199,6 +288,10 @@ class Barn:
         except (KeyError, TypeError, ValueError, AttributeError) as e:
             print("Không chuyển được đàn heo cũ:", e, flush=True)
             return False
+
+    def ev(self, kind, text):
+        """Ghi nhật ký qua tác vụ Logger để tác vụ gọi không phải chờ SQLite."""
+        self.logq.put(lambda: self.db.event(kind, text))
 
     def save(self):
         tmp = self.file.with_suffix(".tmp")
@@ -247,13 +340,10 @@ class Barn:
                 print("Đã mở", port, flush=True)
                 warned = False
                 self.loop.call_soon_threadsafe(self.on_open, ser)
-                buf = b""
                 while not self.closing:
-                    buf += ser.read(ser.in_waiting or 1)
-                    *lines, buf = buf.split(b"\n")
-                    buf = buf[-2000:]
-                    for ln in lines:
-                        self.loop.call_soon_threadsafe(self.on_line, ln)
+                    data = ser.read(ser.in_waiting or 1)
+                    if data:
+                        self.loop.call_soon_threadsafe(self.on_bytes, data)
             except Exception as e:  # rút dây, thiếu quyền, cổng đang bận...
                 if not warned:
                     print("Serial:", e, flush=True)
@@ -270,12 +360,27 @@ class Barn:
 
     def on_open(self, ser):
         self.ser = ser
+        self.link.clear()
         self.last_rx = time.monotonic()
+        self.esp_ms = 0
+        self.send_cfg()
         self.write({"s1": 0, "s2": self.angle("s2", False), "s3": self.angle("s3", False), "alarm": 0})  # có thể còn chạy từ trước khi rớt USB
         self.push()
 
+    def send_cfg(self):
+        c = self.cfg
+        self.write({"cfg": {"c2": self.angle("s2", False), "o2": self.angle("s2", True), "c3": self.angle("s3", False),
+                            "o3": self.angle("s3", True), "hold": round(c["hold"]), "fanTh": c["fanTh"]}})
+
+    def on_lost(self, obj):
+        """Lệnh đã gửi 4 lần mà board không xác nhận."""
+        self.ev("loi", "Mất lệnh gửi ESP32 sau 3 lần gửi lại: %s" % json.dumps(obj)[:80])
+        if "cfg" in obj and self.ser:  # board có thể đang khởi động: gửi lại cấu hình
+            self.send_cfg()
+
     def on_close(self):
         self.ser = None
+        self.link.clear()
         self.st = {}
         self.sort = None
         self.end_meal()
@@ -287,26 +392,51 @@ class Barn:
         self.push()
 
     def write(self, o):
+        """Gửi một lệnh tới ESP32 qua link.py: đánh số, tính CRC, gửi lại nếu board chưa xác nhận."""
         if not self.ser:
             return False
+        self.link.send(o)
+        return True
+
+    def raw_write(self, data):
         try:
-            self.ser.write((json.dumps(o, separators=(",", ":")) + "\n").encode())
-            return True
+            self.ser.write(data)
         except Exception as e:
             print("Không gửi được lệnh:", e, flush=True)
-            return False
 
-    def on_line(self, raw):
-        try:
-            m = json.loads(raw.decode("utf8", "replace"))
-        except ValueError:
-            return  # log khởi động của ESP32
-        if not isinstance(m, dict) or m.get("type") not in ("telemetry", "ack"):
-            return
+    def on_bytes(self, data):
+        """Byte từ cổng Serial: tách khung, kiểm CRC, rồi xếp tin vào hàng đợi cho tác vụ Dispatch."""
+        for m in self.link.on_bytes(data):
+            self.rxq.put(m)
+
+    def on_msg(self, m):
+        """Tác vụ Dispatch: xử lý một tin từ ESP32."""
+        kind = m.get("type")
         self.last_rx = time.monotonic()
+        if kind == "stats":
+            self.esp_stats = dict(m, at=time.time())
+            return
+        if kind == "fsm":
+            self.on_fsm(m)
+        elif kind == "ai":
+            if isinstance(m.get("us"), int) and not self.demo:
+                self.ai_us.append(m["us"])
+        elif kind == "btn" and not self.feed_until:
+            try:
+                self.feed(True, "nút trên board")
+            except RuntimeError:
+                pass
+        if kind not in ("telemetry", "out"):
+            self.cast(m)
+            return
         before = [self.st.get(g) for g in GATES]
-        self.st.update({k: v for k, v in m.items() if isinstance(v, (int, float))})
-        if m["type"] == "telemetry":
+        self.st.update({k: v for k, v in m.items() if isinstance(v, (int, float)) and k != "ms"})
+        if kind == "telemetry":
+            ms = m.get("ms")
+            if isinstance(ms, int):
+                if ms < self.esp_ms:  # ESP32 vừa khởi động lại và mất cấu hình
+                    self.send_cfg()
+                self.esp_ms = ms
             self.check_rules(m)
             for k in ("temp", "hum", "rain_ao", "ldr"):
                 if isinstance(m.get(k), (int, float)) and not (k in ("temp", "hum") and not self.st.get("temp")):  # 0 độ: DHT20 chưa đọc được
@@ -319,11 +449,6 @@ class Barn:
         self.cast(m)
 
     # ---------- phân loại heo theo số ký ----------
-    def gate(self, g, opened):
-        self.need_board()
-        if not self.write({g: self.angle(g, opened)}):
-            raise RuntimeError("Pi chưa nối được với board.")
-
     def today(self):
         return date.today().isoformat()
 
@@ -358,49 +483,55 @@ class Barn:
             pid = self.db.add_pig("s2", age is None)
             age = analytics.guess_age(kg) if age is None else age
         ws = ([w for w in p["w"] if w["age"] < age] if p else []) + [{"age": age, "kg": kg}]
-        k, why = self.brain.classify(kg, age, self.brain.adg(ws), self.cfg)
+        adg = self.brain.adg(ws)
+        k, why = self.brain.classify(kg, age, adg, self.cfg)
+        goal = self.cfg["kgOut"]
+        # ESP32 tự suy luận khi số liệu nằm trong vùng model đã học; ngoài vùng đó Pi chỉ định cổng và ghi lý do
+        on_esp = self.cfg["sortAI"] and self.brain.known(kg, age) and kg < goal
+        job = {"id": pid, "kg": kg, "age": age, "goal": goal}
+        if on_esp and adg is not None:
+            job["adg"] = round(adg, 4)
+        if not on_esp:
+            job["gate"] = int(k[1])
         self.db.add_weight(pid, age, kg, k, round(self.brain.gains([{"w": ws}])[0], 3))
-        self.db.event("can", "Heo số %d cân %s kg, %d ngày tuổi, vào khu %s (%s)" % (pid, analytics.vn(kg), age, analytics.PEN[k], why))
-        self.sort = {"id": pid, "k": k, "kg": kg, "why": why, "phase": "prep", "sent": 0.0, "until": 0.0}
+        self.ev("can", "Heo số %d cân %s kg, %d ngày tuổi, %s" % (pid, analytics.vn(kg), age,
+                "gửi ESP32 suy luận" if on_esp else "vào khu %s (%s)" % (analytics.PEN[k], why)))
+        if not self.write({"weigh": job}):
+            raise RuntimeError("Pi chưa nối được với board.")
+        self.sort = {"id": pid, "k": k, "kg": kg, "why": "model AI trên ESP32 đang tính" if on_esp else why,
+                     "phase": "infer" if on_esp else "prep", "esp": on_esp, "t0": time.monotonic()}
         self.push(cfg=False)
         self.push_pigs()
 
-    def sort_step(self, now):
-        """prep: đóng cổng kia -> open -> hold -> close. Mỗi bước chờ board xác nhận góc rồi mới đi tiếp."""
+    def on_fsm(self, m):
+        """Máy trạng thái cổng chạy trên ESP32; Pi chỉ theo dõi, ghi nhật ký và hiển thị."""
         s = self.sort
-        if not self.alive():
-            return self.sort_fail("Mất dữ liệu từ board, đã dừng phân loại.")
-        k, other = s["k"], "s2" if s["k"] == "s3" else "s3"
-        if s["phase"] == "hold":
-            if now >= s["until"]:
-                self.phase("close")
+        if not s or m.get("id") != s["id"]:
             return
-        g, opened, nxt = {"prep": (other, False, "open"), "open": (k, True, "hold"), "close": (k, False, None)}[s["phase"]]
-        done = self.st.get(g) == self.angle(g, opened)
-        if not s["sent"]:
-            if done and s["phase"] == "prep":
-                return self.phase(nxt)  # cổng kia vốn đang đóng
-            try:
-                self.gate(g, opened)
-            except RuntimeError as e:
-                return self.sort_fail(str(e))
-            s["sent"] = now
-        elif done and now - s["sent"] >= SWING_S:
-            if nxt:
-                self.phase(nxt)
-            else:
-                self.sort = None
-                self.push(cfg=False)
-        elif not done and now - s["sent"] > 2:
-            self.sort_fail("Servo %s không nhận lệnh, đã dừng phân loại." % g[1])
-
-    def phase(self, p):
-        self.sort.update(phase=p, sent=0.0, until=time.monotonic() + self.cfg["hold"])
+        why = m.get("why")
+        if m.get("err"):
+            return self.sort_fail("ESP32 đang bận với một con khác, chưa phân loại heo số %d." % s["id"])
+        if s["esp"] and m.get("k") in GATES and isinstance(m.get("p"), (int, float)) and m["p"] >= 0 and s["phase"] == "infer":
+            k = m["k"]
+            s["why"] = "model trên ESP32: khả năng đạt %s kg trong 14 ngày tới là %d%%" % (analytics.vn(self.cfg["kgOut"], 0), round(m["p"] * 100))
+            if k != s["k"]:
+                s["k"] = k
+                self.db.x("UPDATE pigs SET pen=? WHERE id=?", k, s["id"])
+                self.push_pigs()
+            self.ev("can", "Heo số %d vào khu %s (%s)" % (s["id"], analytics.PEN[k], s["why"]))
+        if why in ("manual", "link_lost", "ai_timeout"):
+            self.ev("loi", {"manual": "Cổng bị điều khiển tay, đã hủy phân loại heo số %d.",
+                            "link_lost": "ESP32 mất liên lạc với Pi, đã đóng cổng khi đang phân loại heo số %d.",
+                            "ai_timeout": "Model trên ESP32 không trả kết quả kịp, đã hủy phân loại heo số %d."}[why] % s["id"])
+        if m.get("st") == "idle":
+            self.sort = None
+        else:
+            s["phase"] = m.get("st", s["phase"])
         self.push(cfg=False)
 
     def sort_fail(self, text):
         self.sort = None
-        self.db.event("loi", text)
+        self.ev("loi", text)
         self.cast({"type": "error", "text": text})
         self.push(cfg=False)
 
@@ -445,7 +576,7 @@ class Barn:
             if name == "rain":
                 self.roof_want = 1 if on else -1
             elif self.st.get(name) != int(on) and self.write({name: int(on)}):
-                self.db.event("tu_dong", "Tự động %s %s, %s = %s" % ("bật" if on else "tắt", "đèn" if name == "light" else "quạt", key, analytics.vn(v)))
+                self.ev("tu_dong", "Tự động %s %s, %s = %s" % ("bật" if on else "tắt", "đèn" if name == "light" else "quạt", key, analytics.vn(v)))
 
     def roof_step(self, now):
         if not self.alive():
@@ -468,7 +599,7 @@ class Barn:
             if self.roof < 1 if d > 0 else self.roof > 0:
                 try:
                     self.run_roof(d)
-                    self.db.event("tu_dong", "Mưa, che mái" if d > 0 else "Tạnh, thu mái")
+                    self.ev("tu_dong", "Mưa, che mái" if d > 0 else "Tạnh, thu mái")
                 except RuntimeError as e:
                     print("Mái che:", e, flush=True)
 
@@ -515,8 +646,15 @@ class Barn:
         elif not self.feed_until and self.st.get("alarm") and now - self.feed_sent > 1:
             self.feed_sent = now  # đèn chưa tắt: gửi lại
             self.write({"alarm": 0})
+
+    def clock_step(self, now):
+        """Tác vụ Clock: sang phút mới, sang ngày mới, và canh thời gian phân loại."""
+        t = time.strftime("%H:%M")
         if t != self.minute:
             self.new_minute(t)
+        s = self.sort
+        if s and (not self.alive() or now - s["t0"] > self.cfg["hold"] + 10):
+            self.sort_fail("Không nhận được trạng thái cổng từ ESP32, đã dừng theo dõi phân loại.")
 
     def new_minute(self, t):
         """Mỗi phút: ghi môi trường của phút vừa qua; sang ngày mới thì chốt báo cáo hôm qua."""
@@ -526,7 +664,7 @@ class Barn:
             ao, th = r.get("rain_ao"), self.cfg["rainTh"]
             r.update(rain=None if ao is None else int(ao > th if self.cfg["rainAoHigh"] else ao < th),
                      fan=self.st.get("fan"), light=self.st.get("light"), roof=round(self.roof, 2))
-            self.db.add_env(self.day, self.minute, r)
+            self.logq.put(lambda d=self.day, m=self.minute, r=r: self.db.add_env(d, m, r))
         self.minute = t
         if self.today() != self.day:
             self.close_day(self.day)
@@ -549,28 +687,36 @@ class Barn:
             if not (HERE / "reports" / (d["day"] + ".json")).exists():
                 self.close_day(d["day"])
 
-    # ---------- servo: Pi tự đếm thời gian và tự dừng ----------
-    async def servo_loop(self):
-        prev, shown, moving = time.monotonic(), 0.0, False
-        while True:
-            await asyncio.sleep(0.05)
-            now = time.monotonic()
-            dt, prev = min(now - prev, 1.0), now
-            was, moving = moving, False
-            s = self.st.get(ROOF, 0) * self.sign()
-            if s and self.alive():
-                moving = True
-                self.roof = min(1.0, max(0.0, self.roof + s / 3 * dt / self.cfg["d1"]))
-            self.roof_step(now)
-            if self.sort:
-                self.sort_step(now)
-            self.feed_step(now)
-            if moving and now - shown > 0.2:
-                shown = now
-                self.push(cfg=False)
-            if was and not moving:
-                self.save()
-                self.push(cfg=False)
+    # ---------- tác vụ Roof: mái che không có cảm biến vị trí, Pi tự đếm thời gian và tự dừng ----------
+    def roof_task(self, now):
+        prev, self.roof_prev = getattr(self, "roof_prev", now), now
+        dt = min(now - prev, 1.0)
+        was, moving = getattr(self, "roof_moving", False), False
+        s = self.st.get(ROOF, 0) * self.sign()
+        if s and self.alive():
+            moving = True
+            self.roof = min(1.0, max(0.0, self.roof + s / 3 * dt / self.cfg["d1"]))
+        self.roof_moving = moving
+        self.roof_step(now)
+        if moving and now - getattr(self, "roof_shown", 0.0) > 0.2:
+            self.roof_shown = now
+            self.push(cfg=False)
+        if was and not moving:
+            self.save()
+            self.push(cfg=False)
+
+    # ---------- tác vụ Monitor: trạng thái các tác vụ của cả hai board ----------
+    def task_msg(self):
+        e = self.esp_stats
+        esp = None
+        if e and isinstance(e.get("t"), list) and len(e["t"]) == len(ESP_TASKS):
+            esp = {"age_s": round(time.time() - e["at"], 1), "up_s": round(e.get("up", 0) / 1000), "heap": e.get("heap"), "heap_min": e.get("heap_min"),
+                   "link": {k: e.get(k) for k in ("rx", "crc", "len", "cut", "dup", "tx", "drop", "lost")},
+                   "tasks": [{"name": n, "prio": p, "period_ms": T, "core": c, "runs": v[0], "mean_us": v[1], "max_us": v[2], "stack_free": v[3]}
+                             for (n, p, T, c), v in zip(ESP_TASKS, e["t"])]}
+        ai = sorted(self.ai_us)
+        return {"type": "tasks", "pi": self.k.stats(), "esp": esp, "link": self.link.stats(),
+                "ai": {"n": len(ai), "mean_us": round(sum(ai) / len(ai), 1) if ai else None, "max_us": ai[-1] if ai else None}}
 
     # ---------- trình duyệt ----------
     def state(self, cfg=True):
@@ -623,7 +769,9 @@ class Barn:
                 return
             if any(g in o for g in GATES):
                 self.need_board()
-                self.sort = None  # người dùng giành quyền điều khiển cổng
+                if self.sort:  # người dùng giành quyền điều khiển cổng; ESP32 cũng tự hủy phân loại
+                    self.ev("loi", "Cổng bị điều khiển tay, đã hủy phân loại heo số %d." % self.sort["id"])
+                self.sort = None
             if ROOF in o:
                 self.auto, self.roof_want = None, 0
                 self.owner = who if o[ROOF] else None
@@ -674,6 +822,15 @@ class Barn:
             if m["left"] not in GATES or not 0 < kg <= 1000:
                 raise RuntimeError("Nhập số ký cám thừa lớn hơn 0.")
             self.db.fed(m["left"], kg, 0, "cân máng", "thua")
+        elif "stats_reset" in m:  # measure.py: bắt đầu một lần đo mới
+            self.link.reset_stats()
+            self.k.reset_stats()
+            self.ai_us.clear()
+            self.esp_stats = None
+            self.write({"stats_reset": 1})
+        elif "corrupt" in m:  # chỉ để test T7: tỉ lệ khung Pi gửi bị hỏng, và cứ N khung ESP32 gửi thì hỏng 1
+            self.link.corrupt = min(0.5, max(0.0, float(m["corrupt"])))
+            self.write({"corrupt": int(m.get("esp_every", 0))})
         elif "close" in m:
             report.store(self.report())
             return {"type": "saved", "text": "Đã lưu báo cáo hôm nay vào thư mục reports."}
@@ -685,11 +842,11 @@ class Barn:
             if "reset" in m:
                 self.db.backup("barn_truoc_reset%s.db" % ("_demo" if self.demo else ""))
                 self.db.seed()
-                self.db.event("dan", "Đặt lại đàn về 4 heo mẫu")
+                self.ev("dan", "Đặt lại đàn về 4 heo mẫu")
             else:
                 p = self.find(m["sold"])
                 self.db.x("UPDATE pigs SET sold=? WHERE id=?", self.today(), p["id"])
-                self.db.event("dan", "Heo số %d đã bán, lần cân cuối %s kg" % (p["id"], analytics.vn(p["w"][-1]["kg"])))
+                self.ev("dan", "Heo số %d đã bán, lần cân cuối %s kg" % (p["id"], analytics.vn(p["w"][-1]["kg"])))
             self.push_pigs()
         elif m.get("pos") == ROOF:
             self.roof = 1.0 if m["val"] else 0.0
@@ -704,6 +861,8 @@ class Barn:
                     self.rule[name] = None
                     self.rule_t.pop(name, None)
             self.save()
+            if self.ser:
+                self.send_cfg()
             self.push()
             self.push_pigs()
         else:
@@ -766,6 +925,9 @@ def api(barn):
     async def pigs(_):
         return answer(barn.pig_msg())
 
+    async def tasks(_):
+        return answer(barn.task_msg())
+
     async def pig(req):
         return answer(barn.pig(req.match_info["id"]))
 
@@ -782,7 +944,7 @@ def api(barn):
         return answer(barn.command(await req.json(), None) or {"ok": True})
 
     return [web.get("/api/state", safe(state)), web.get("/api/pigs", safe(pigs)), web.get(r"/api/pigs/{id:\d+}", safe(pig)),
-            web.get("/api/report", safe(rep)), web.post("/api/cmd", safe(cmd))]
+            web.get("/api/report", safe(rep)), web.get("/api/tasks", safe(tasks)), web.post("/api/cmd", safe(cmd))]
 
 
 async def lifespan(app):
@@ -796,7 +958,7 @@ async def lifespan(app):
         th = threading.Thread(target=barn.serial_thread, daemon=True)
         th.start()
     barn.catch_up()
-    tasks.append(asyncio.ensure_future(barn.servo_loop()))
+    tasks.append(asyncio.ensure_future(barn.k.run()))
     yield
     for t in tasks:
         t.cancel()
@@ -807,6 +969,8 @@ async def lifespan(app):
         except Exception:
             pass
     barn.closing = True
+    while len(barn.logq):  # ghi nốt nhật ký còn trong hàng đợi
+        barn.logq.get()()
     barn.end_meal()
     barn.save()
     if th:
