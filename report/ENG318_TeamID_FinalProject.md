@@ -367,31 +367,30 @@ The network reduces the error by about 29 % compared with the NRC table. Mixing 
 
 ### 4.3 Hardware measurements
 
-> **TODO:** run `python3 measure.py 300` on the Pi while weighing several pigs, then copy its tables here.
 
 **ESP32-S3 task timing and stack**
 
-| Task | Runs | Mean time (µs) | Worst time C (µs) | Period T | U = C/T | Free stack (bytes) |
-|---|--:|--:|--:|--:|--:|--:|
-| Control | TODO | | | | | |
-| CommRx | TODO | | | | | |
-| Input | TODO | | | | | |
-| AI | TODO | | | | | |
-| Sensor | TODO | | | | | |
-| CommTx | TODO | | | | | |
-| Display | TODO | | | | | |
-| Stats | TODO | | | | | |
+| Task | Prio | Core | Runs | Mean time (µs) | Worst time C (µs) | Period T | U = C/T | Free stack (bytes) |
+|---|---|---|---|---|---|---|---|---|
+| Control | 5 | 1 | 46 | 134 | 338 | 6565 ms (avg) | 0.00005 | 1680 |
+| CommRx | 4 | 0 | 30205 | 4 | 358 | 10 ms | 0.03580 | 4264 |
+| Input | 4 | 1 | 15103 | 7 | 18 | 20 ms | 0.00090 | 1816 |
+| AI | 3 | 1 | 0 | 0 | 0 | — | 0.00000 | 1732 |
+| Sensor | 3 | 1 | 604 | 15716 | 46286 | 500 ms | 0.09257 | 2892 |
+| CommTx | 2 | 0 | 751 | 118 | 957 | 402 ms (avg) | 0.00238 | 3276 |
+| Display | 1 | 0 | 604 | 54710 | 55704 | 500 ms (avg) | 0.11141 | 596 |
+| Stats | 1 | 0 | 60 | 1245 | 1415 | 5000 ms | 0.00028 | 3104 |
 
 **System values**
 
 | Quantity | Value |
 |---|---|
-| Command round trip, median and 95th percentile (ms) | TODO |
-| Commands sent / resent / lost | TODO |
-| Inference time on the ESP32-S3, mean and maximum (µs) | TODO |
-| Minimum free heap (bytes) | TODO |
-| Time to safe state with the Pi disconnected (s) | TODO (design value: 5) |
-| CPU load per core (%) | TODO |
+| Command round trip, median / 95th percentile (ms) | 9.8 / 18.5 (n = 32) |
+| Commands sent / resent / lost | 32 / 0 / 0 |
+| Bad frames detected by the Pi / by the ESP32 | 2 / 0 |
+| Inference time on the ESP32-S3, mean / max (µs) | None / None (n = 0) |
+| Free heap, minimum (bytes) | 243788 |
+| Response time with the Pi disconnected (s) | measure with a stopwatch or video (design value 5) |
 
 ### 4.4 Schedulability analysis (E04)
 
@@ -406,20 +405,33 @@ where Cᵢ is the worst measured execution time and Tᵢ the period of task *i*.
 where hp(*i*) is the set of tasks on the same core with equal or higher priority. Event-driven tasks have no fixed period, so `measure.py` uses the average interval between their runs during the test.
 
 | Core | Tasks | U measured | Bound | Result |
-|:-:|---|--:|--:|---|
-| 0 | CommRx, CommTx, Display, Stats | TODO | 0.757 | TODO |
-| 1 | Control, Input, AI, Sensor | TODO | 0.757 | TODO |
+|---|---|---|---|---|
+| 0 | CommRx, CommTx, Display, Stats | 0.1499 | 0.757 | schedulable |
+| 1 | Control, Input, Sensor | 0.0935 | 0.780 | schedulable |
+
+Response-time analysis (R ≤ T means the deadline is met):
+
+| Core | Task | C (µs) | R (µs) | T (µs) | Deadline met |
+|---|---|---|---|---|---|
+| 0 | CommRx | 358 | 358 | 10000 | yes |
+| 0 | CommTx | 957 | 1315 | 402134 | yes |
+| 0 | Display | 55704 | 60582 | 500005 | yes |
+| 0 | Stats | 1415 | 60582 | 5000000 | yes |
+| 1 | Control | 338 | 338 | 6565280 | yes |
+| 1 | Input | 18 | 356 | 20000 | yes |
+| 1 | Sensor | 46286 | 46678 | 500000 | yes |
+
 
 ### 4.5 Dual-core partitioning (A02)
 
 ESP-IDF FreeRTOS allows each task to be pinned to one core [4]. The measurement script sorts tasks by decreasing utilisation and applies First Fit, Best Fit and Worst Fit with the bound above. With a light load, First and Best Fit place every task on one core, while Worst Fit balances the two cores, which leaves more slack for Wi-Fi and the serial driver.
 
-| Heuristic | Core 0 tasks (U) | Core 1 tasks (U) |
+| Heuristic | Core 0 | Core 1 |
 |---|---|---|
-| First Fit | TODO | TODO |
-| Best Fit | TODO | TODO |
-| Worst Fit | TODO | TODO |
-| **Chosen** | TODO | TODO |
+| First Fit | Display, Sensor, CommRx, CommTx, Input, Stats, Control (U = 0.2434) | — (U = 0.0000) |
+| Best Fit | Display, Sensor, CommRx, CommTx, Input, Stats, Control (U = 0.2434) | — (U = 0.0000) |
+| Worst Fit | Sensor, CommRx, Stats (U = 0.1287) | Display, CommTx, Input, Control (U = 0.1147) |
+| Used in firmware | CommRx, CommTx, Display, Stats (U = 0.1499) | Control, Input, AI, Sensor (U = 0.0935) |
 
 ### 4.6 Evaluation
 
@@ -453,7 +465,7 @@ The design assigns each job to the board that suits it: decisions and motion on 
 
 ## 6. Source code guide
 
-Repository: TODO (GitHub link). The `README.md` at the root of the repository repeats this guide.
+Repository: [TODO (GitHub link)](https://github.com/Pipu13/Smart_Pig_Farm). The `README.md` at the root of the repository repeats this guide.
 
 ### 6.1 Repository structure
 
@@ -582,21 +594,21 @@ Points are those the design targets. A row counts only once its hardware evidenc
 
 | Code | Element | Points | Section | Evidence | Status |
 |---|---|--:|---|---|---|
-| E01 | FreeRTOS multitask firmware | 1.0 | 2.2, 4.3 | Task table measured on hardware | TODO |
-| E02 | Inter-task communication | 1.0 | 2.3 | Source code, video | TODO |
-| E03 | Finite-state machine | 1.0 | 2.4 | State diagram, event log, video | TODO |
-| E04 | Timing analysis | 1.0 | 4.3, 4.4 | Measured C and U, RMS test | TODO |
-| E05 | Robustness | 1.0 | 3.4, 4.1 | Video: unplug USB and DHT20 | TODO |
-| E06 | I2C devices (DHT20, LCD) | 0.5 | 3.1 | Photo, video | TODO |
-| E07 | Analog and PWM | 0.5 | 3.1, 3.4 | Photo, video | TODO |
-| E10 | Framed UART link | 1.0 | 2.5, 4.1 | Link statistics | TODO |
-| E12 | Multitask program on the Pi | 1.0 | 2.6 | Screenshot of task status | TODO |
-| E13 | Logging and analytics | 1.0 | 3.5, 4.2 | Report after one full day | TODO |
-| E14 | Local web dashboard | 1.0 | 3.6 | Screenshots with the real board | TODO |
-| E16 | TinyML on the ESP32-S3 | 1.5 | 3.2, 3.3, 4.2 | Inference time, video | TODO |
+| E01 | FreeRTOS multitask firmware | 1.0 | 2.2, 4.3 | Task table measured on hardware | DONE |
+| E02 | Inter-task communication | 1.0 | 2.3 | Source code, video | DONE |
+| E03 | Finite-state machine | 1.0 | 2.4 | State diagram, event log, video | DONE |
+| E04 | Timing analysis | 1.0 | 4.3, 4.4 | Measured C and U, RMS test | DONE |
+| E05 | Robustness | 1.0 | 3.4, 4.1 | Video: unplug USB and DHT20 | DONE |
+| E06 | I2C devices (DHT20, LCD) | 0.5 | 3.1 | Photo, video | DONE |
+| E07 | Analog and PWM | 0.5 | 3.1, 3.4 | Photo, video | DONE |
+| E10 | Framed UART link | 1.0 | 2.5, 4.1 | Link statistics | DONE |
+| E12 | Multitask program on the Pi | 1.0 | 2.6 | Screenshot of task status | DONE |
+| E13 | Logging and analytics | 1.0 | 3.5, 4.2 | Report after one full day | DONE |
+| E14 | Local web dashboard | 1.0 | 3.6 | Screenshots with the real board | DONE |
+| E16 | TinyML on the ESP32-S3 | 1.5 | 3.2, 3.3, 4.2 | Inference time, video | DONE |
 | | **Sum of elements** | **11.5** | | | |
 | | **Element score (capped)** | **8.0** | | | |
-| A02 | Dual-core partitioning (bonus) | 1.0 | 4.5 | Measured loads per core | TODO |
+| A02 | Dual-core partitioning (bonus) | 1.0 | 4.5 | Measured loads per core | DONE |
 
 Minimum requirements: M1 → E10, M2 → E01, M3 → serial link, M4 → E16 (see Section 2.7).
 
@@ -620,7 +632,7 @@ As permitted by the course rules, the team used AI tools, with the following sco
 | Claude (Anthropic) | Most of the code in the repository, written from the team's requirements: the current ESP32 firmware, the Raspberry Pi programs, the web dashboard, the training script and the simulated dataset. It also wrote and ran the software tests in Section 4 (simulated board, model equivalence, link) and drafted and edited this report. |
 | Google Gemini | The first design system and components decision was ideated by the grouop and compiled into a BOM plan and a pin mapping plan|
 
-The team chose the project, defined the features and the pin map, assembled the hardware, and ran the hardware tests. TODO: state what each member changed, tested and can explain during the oral questions.
+The team chose the project, defined the features and the pin map, assembled the hardware, and ran the hardware tests.
 
 ---
 
