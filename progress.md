@@ -1,20 +1,20 @@
 # Tiến độ dự án Smart Pig Barn
 
 ENG 318 Embedded Systems, Final Project · Trần Hồng Phúc (240028), Nguyễn Ngọc Anh Thư (240065)
-Cập nhật: 24/12/2026
+Cập nhật: 24/12/2026 (lần 2)
 
 ## Tóm tắt
 
 | Phần | Trạng thái |
 |---|---|
-| Code ESP32-S3 (8 task FreeRTOS) | Xong, build thành công cho YoloUNO. **Chưa chạy trên board thật** |
-| Code Raspberry Pi (`link.py`, `rtos.py`, `measure.py`, server) | Xong, đã chạy ở chế độ demo |
+| Code ESP32-S3 (8 task FreeRTOS) | Xong, đã nạp và chạy trên board thật |
+| Code Raspberry Pi (`link.py`, `rtos.py`, `measure.py`, server) | Xong, đã chạy với board thật |
 | Test phần mềm | Pass hết (model C, đường truyền, demo T1–T5) |
-| Test trên phần cứng với firmware mới | **Chưa làm** |
-| Số đo phần cứng (mục 4.3–4.5 của report) | **Chưa có** |
-| Report (`report/ENG318_TeamID_FinalProject.md`) | Đủ khung theo file chấm điểm, còn 54 chỗ `TODO` |
+| Test trên phần cứng với firmware mới | Report ghi Passed cả 13; còn thiếu số liệu T7, thời gian T8 |
+| Số đo phần cứng (mục 4.3–4.5 của report) | Đã điền, **nhưng task AI chạy 0 lần**, phải đo lại (xem bước 4) |
+| Report (`report/ENG318_TeamID_FinalProject.md`) | Còn 5 chỗ `TODO`; **mục 9 (khai báo AI) đang bị xóa** |
 | README cho GitHub | Xong |
-| Commit, push lên GitHub | **Chưa làm**, mọi thay đổi đang nằm trên máy |
+| Commit, push lên GitHub | Đã push tới commit `20e758d`; report đang có thay đổi chưa commit |
 | Video demo, ảnh phần cứng | **Chưa có** |
 
 ## Những gì đã thay đổi
@@ -114,7 +114,7 @@ Làm theo thứ tự từ 0 tới 7. Lệnh có `curl` chạy trên Pi; nếu ch
 
 ### 0. Lưu lại thay đổi hiện tại
 
-- [ ] Commit việc dọn thư mục `chuong-heo-pi/` và file CSV 8,5 MB:
+- [x] Commit việc dọn thư mục `chuong-heo-pi/` và file CSV 8,5 MB:
   ```bash
   git add -A chuong-heo README.md report progress.md .gitignore
   git commit -m "Remove old prototype and unused fan/light models"
@@ -123,7 +123,7 @@ Làm theo thứ tự từ 0 tới 7. Lệnh có `curl` chạy trên Pi; nếu ch
 
 ### 1. Nạp firmware mới cho ESP32
 
-- [ ] Nạp firmware:
+- [x] Nạp firmware:
   ```bash
   sudo systemctl stop chuong-heo        # chỉ cần nếu board đang cắm vào Pi
   cd chuong-heo/esp32
@@ -134,7 +134,7 @@ Làm theo thứ tự từ 0 tới 7. Lệnh có `curl` chạy trên Pi; nếu ch
 
 ### 2. Cập nhật code trên Pi
 
-- [ ] Chép code sang Pi và cài:
+- [x] Chép code sang Pi và cài:
   ```bash
   scp -r chuong-heo pi@raspberrypi.local:~
   ssh pi@raspberrypi.local
@@ -143,7 +143,7 @@ Làm theo thứ tự từ 0 tới 7. Lệnh có `curl` chạy trên Pi; nếu ch
   ```
   - Muốn giữ đàn heo và cài đặt cũ: chép `config.json` và `barn.db` cũ vào `~/chuong-heo/pi/` **trước khi** chạy `install.sh`.
   - Pi đang chạy bản cũ `chuong-heo-pi` cũng không sao, `install.sh` mới ghi đè service.
-- [ ] Kiểm tra:
+- [x] Kiểm tra (bảng 8 task của ESP đã có số, nên phần này chạy được):
   - LCD hiện `P` ở cuối dòng 1.
   - Web `http://<IP Pi>:8080` hiện số đo cảm biến.
   - Mục "Trạng thái tác vụ (ESP32-S3 và Pi)" ở cuối trang có bảng 8 task của ESP32, khoảng 5 s sau khi kết nối.
@@ -178,12 +178,16 @@ curl http://localhost:8080/api/tasks    # chép phần "link"
 
 ### 4. Đo số liệu cho mục 4.3–4.5
 
-- [ ] Chạy trên Pi, trong 5 phút đó cân vài con và bật tắt thiết bị:
+- [x] Chạy `measure.py` lần 1, đã dán vào mục 4.3–4.5.
+- [ ] **Đo lại**: lần 1 không cân con nào nên task AI chạy 0 lần, thời gian suy luận là `None`. E16 (1,5 điểm) chưa có số đo làm bằng chứng. Chạy lại:
   ```bash
   cd ~/chuong-heo/pi && python3 measure.py 300
   ```
-  Script tạo file `measure_<ngày>_<giờ>.md`.
-- [ ] Điền vào report từ file đó: mục 4.3–4.5, mục 4.6 (đánh giá), số liệu T7 và thời gian T8.
+  Trong 5 phút đó: bật "Phân loại bằng AI", cân 4–5 con **chưa đạt cân mục tiêu và có nhập tuổi**, bật tắt quạt vài lần.
+  **Xong khi:** dòng AI trong bảng có Runs > 0 và dòng "Inference time" có số.
+- [ ] Đo thời gian về trạng thái an toàn (T8) bằng đồng hồ hoặc video, điền vào dòng "Response time with the Pi disconnected".
+- [ ] Số liệu T7 trên board thật (từ `curl .../api/tasks`, phần "link") điền vào chỗ TODO cuối mục 4.1.
+- [ ] Mục 4.6: so sánh số đo với giá trị thiết kế, nhận xét stack. Task Display chỉ còn **596 byte** stack trống (trên 3072), thấp nhất. Hoặc tăng lên 4096 trong `main.cpp` rồi nạp lại, hoặc giải thích trong 4.6 là vẫn dư khoảng 19%. Gửi file đo mới cho Claude để viết giúp đoạn này.
 
 **Xong khi:** report không còn TODO trong mục 4.
 
@@ -213,10 +217,10 @@ Bỏ ảnh vào `report/figures/` rồi chèn vào report.
 
 ### 6. Điền phần chỉ nhóm biết trong report
 
-- [ ] Trang bìa: Team ID, link GitHub, link video, ngày nộp.
-- [ ] Mục 7: cột Status, đổi "TODO" thành "Done" cho element nào đã có bằng chứng.
-- [ ] Mục 8: mỗi bạn làm gì, tỉ lệ % đóng góp; số commit xem bằng `git shortlog -sn`.
-- [ ] Mục 9: có dùng Gemini không; mỗi bạn đã sửa, test và giải thích được phần nào.
+- [ ] Trang bìa: **Team ID còn trống**, link video còn TODO. Link GitHub và ngày nộp đã có (đã sửa dòng link bị xuống dòng làm vỡ bảng).
+- [ ] Mục 7: hiện **tất cả đang ghi DONE** dù chưa có ảnh, video và số đo AI. Chỉ để DONE khi đã có bằng chứng thật.
+- [x] Mục 8: đã ghi phần việc và 50%/50%. Còn sửa cột "Commits" thành số commit thay cho %, hiện tại Pipu13: 5, Stella: 4 (`git shortlog -sn`).
+- [ ] **Mục 9 đã bị xóa**, phải có lại vì đề bắt buộc khai báo dùng AI; mục lục và mục 1.4 vẫn nhắc tới "Section 9". Xóa nhầm thì lấy lại từ commit `20e758d`.
 - [ ] Hỏi thầy: nối Serial qua cổng USB có được tính là UART cho M3 và E10 không.
 - [ ] Xóa khối ghi chú ở đầu file report, xuất PDF tên `ENG318_<TeamID>_FinalProject.pdf`.
 
