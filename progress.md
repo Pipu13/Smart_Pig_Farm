@@ -101,6 +101,8 @@ Cập nhật: 24/12/2026
 
 ## Việc còn lại
 
+Đã kiểm tra thêm: các ngưỡng mặc định ghi trong report và README (đèn 1200/1300, mưa 2500/2600 trong 30 s, quạt 30/29 °C, 90 kg, giữ cổng 5 s) khớp với `server.py`. Tên nút trên web trong report và README giờ ghi đúng chữ tiếng Việt hiện trên màn hình.
+
 
 ### 1. Chạy trên phần cứng
 
@@ -117,12 +119,12 @@ Cập nhật: 24/12/2026
 - [ ] Mục 4.3–4.5: chép các bảng mà `measure.py` in ra.
 - [ ] Mục 4.6: so số đo với số thiết kế, kết luận lập lịch được hay không.
 - [ ] Hình 6: ảnh phần cứng có chú thích từng linh kiện. Thay Hình 4–5 bằng ảnh chụp khi cắm board thật.
-- [ ] Mục 1.4: phần nào lấy từ LAB1–LAB4.
+- [x] Mục 1.4: phần lấy từ tài liệu môn học. Đã điền theo file trên máy: template `YoloUNO_PlatformIO-DHT20_LCD` (file board, DHT20 + LCD), file mẫu `esp32_sample.cpp` (task nhận lệnh → hàng đợi → task điều khiển, có mutex), bài UART tuần 5 `protocol.py` (`find_port()`, kiểu tin JSON có ack). Nhóm đọc lại xem có thiếu gì không.
 - [ ] Mục 7: cột Status của bảng tự đánh giá.
 - [ ] Mục 8: phân công, tỉ lệ đóng góp, số commit của từng bạn.
 - [ ] Mục 9: xác nhận có dùng Gemini không; ghi mỗi bạn đã sửa, test và giải thích được phần nào.
 - [ ] Trang bìa: Team ID, link GitHub, link video, ngày nộp.
-- [ ] Kiểm tra lại tài liệu tham khảo [7]–[12] (năm, số trang).
+- [x] Kiểm tra lại tài liệu tham khảo [7]–[12]: cả 6 đều đúng năm, số trang. Đã thêm DOI cho [7], [8], [9]; ghi rõ [12] là bản pre-release 161204.
 - [ ] Hỏi thầy: nối Serial qua cổng USB có được tính là UART cho M3 và E10 không.
 - [ ] Xóa phần ghi chú ở đầu file, xuất PDF tên `ENG318_<TeamID>_FinalProject.pdf`.
 
