@@ -193,10 +193,10 @@ curl http://localhost:8080/api/tasks    # chép phần "link"
 
 ### 5. Ảnh và video
 
-- [ ] Ảnh phần cứng (Hình 6): chụp board, ghi chú tên từng linh kiện.
+- [x] Ảnh phần cứng: đã chèn 5 ảnh vào mục 3.1 (Hình 4–8).
 - [ ] Ảnh màn hình web khi cắm board thật:
-  - [ ] cảnh cân heo (thay Hình 4)
-  - [ ] hồ sơ một con heo (thay Hình 5)
+  - [ ] cảnh cân heo (thay Hình 9)
+  - [ ] hồ sơ một con heo (thay Hình 10)
   - [ ] bảng trạng thái tác vụ (bằng chứng E12, E14)
 - [ ] Video 5–10 phút, có đủ các element nhóm khai:
 

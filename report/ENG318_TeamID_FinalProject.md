@@ -247,7 +247,27 @@ Elements not used: E08 (no SPI or RS485 device), E09 and E15 (no MQTT or cloud b
 | Fan relay, barn lamp, feed lamp | D5, D6, D7 (GPIO8, 9, 10) | Digital output |
 | Feed button | BOOT button (GPIO0) | Digital input, debounced |
 
-> **TODO:** Figure 6 — photo of the assembled hardware with each part labelled.
+Figures 4–8 show the assembled prototype. The barn is a laser-cut acrylic house on a 3D-printed base with two pens; each part carries a paper label.
+
+![Figure 4. Assembled barn, top view](figures/hw1_top.jpg)
+
+*Figure 4. Top view. Labelled: rain sensor, fan, DHT20, LED board, roof servo, feed lamp, and a gate servo ("Door"). The YoloUNO ESP32-S3 sits on the breadboard under the LED board; the Raspberry Pi is on the right.*
+
+![Figure 5. Pen gates](figures/hw2_gates.jpg)
+
+*Figure 5. Front of the barn. Door 1 is the growing-pen gate (servo on D4) and Door 2 the market-pen gate (servo on D8); both are driven by the gate state machine.*
+
+![Figure 6. Fan, relay and DHT20](figures/hw3_fan_dht20.jpg)
+
+*Figure 6. The fan is switched by a 1-channel relay module on D5; the DHT20 temperature and humidity sensor is mounted beside it on the I2C bus.*
+
+![Figure 7. ESP32-S3 and Raspberry Pi](figures/hw4_esp32_pi.jpg)
+
+*Figure 7. The YoloUNO ESP32-S3 (bottom left) connects to the Raspberry Pi (right) by a USB cable, which carries the framed serial link and powers the board.*
+
+![Figure 8. Side view with LCD and LDR](figures/hw5_front_lcd.jpg)
+
+*Figure 8. Side view: LCD 16×2 on the I2C bus, light sensor (LDR) and feed lamp.*
 
 ### 3.2 Weigh and sort (F1)
 
@@ -304,13 +324,13 @@ where *d* is the number of days the pig has been observed. The constant 24 gave 
 
 Every number on the page is computed on the Pi; the browser only displays data and sends commands over a WebSocket. The page shows each pig, every device, the daily report, live task status for both boards and the last 24 hours of climate.
 
-![Figure 4. Sorting a pig](figures/fig4_dashboard_sort.png)
+![Figure 9. Sorting a pig](figures/fig4_dashboard_sort.png)
 
-*Figure 4. Pig 5 (96 kg) is sent through the market gate (simulated board).*
+*Figure 9. Pig 5 (96 kg) is sent through the market gate (simulated board).*
 
-![Figure 5. Pig record](figures/fig5_pig_record.png)
+![Figure 10. Pig record](figures/fig5_pig_record.png)
 
-*Figure 5. Record of pig 2: measured and predicted growth against the NRC curve, ration and health flags (simulated board, sample pig).*
+*Figure 10. Record of pig 2: measured and predicted growth against the NRC curve, ration and health flags (simulated board, sample pig).*
 
 ---
 
