@@ -9,7 +9,7 @@ Instructor: Dr. Le Trong Nhan
 | Nguyễn Ngọc Anh Thư | 240065 |
 
 - Report: [`report/ENG318_TeamID_FinalProject.md`](report/ENG318_TeamID_FinalProject.md) (PDF submitted on the LMS)
-- Demo video: TODO
+- Demo video: https://drive.google.com/file/d/14BwWPShlkhI-bjjue-ahjs8kvAwpyW7O/view?usp=sharing
 
 A small smart pig barn that weighs a pig, decides **on the microcontroller** whether it is close to market weight, and opens the matching gate. The ESP32-S3 handles everything that must happen on time; the Raspberry Pi handles everything that needs history.
 
