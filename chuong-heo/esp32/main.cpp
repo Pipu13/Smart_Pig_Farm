@@ -269,10 +269,14 @@ struct Control {
     }
   }
 
+
   void safeState() {
     change([](Shared &s) { s.s1 = 0; s.alarm = false; s.linkUp = false; });
     if (st == S_OPEN || st == S_HOLD) enter(S_CLOSE, "link_lost");
-    else if (st == S_INFER || st == S_PREP) { if (chosen) setGate(chosen, false); enter(S_IDLE, "link_lost"); }
+    else if (st == S_INFER || st == S_PREP) enter(S_IDLE, "link_lost");
+    // close any gate still open, including one opened by hand
+    for (int g = 2; g <= 3; g++)
+      if (gateAngle(g) != cfg.closed[g]) setGate(g, false);
     localFan = true;
   }
 
