@@ -21,7 +21,7 @@ Instructor: Dr. Le Trong Nhan
 
 | Item | Details |
 |---|---|
-| Team ID | |
+| Team ID | Group 6 |
 | Members | Trần Hồng Phúc (240028)<br>Nguyễn Ngọc Anh Thư (240065) |
 | Source code | https://github.com/Pipu13/Smart_Pig_Farm |
 | Demo video | link: https://drive.google.com/file/d/14BwWPShlkhI-bjjue-ahjs8kvAwpyW7O/view?usp=sharing, recorded on the real hardware |
