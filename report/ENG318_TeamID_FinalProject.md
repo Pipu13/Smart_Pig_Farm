@@ -437,20 +437,21 @@ where hp(*i*) is the set of tasks on the same core with equal or higher priority
 
 | Core | Tasks | U measured | Bound | Result |
 |---|---|---|---|---|
-| 0 | CommRx, CommTx, Display, Stats | 0.1499 | 0.757 | schedulable |
-| 1 | Control, Input, Sensor | 0.0935 | 0.780 | schedulable |
+| 0 | CommRx, CommTx, Display, Stats | 0.1513 | 0.757 | schedulable |
+| 1 | Control, Input, AI, Sensor | 0.0936 | 0.757 | schedulable |
 
 Response-time analysis (R ≤ T means the deadline is met):
 
 | Core | Task | C (µs) | R (µs) | T (µs) | Deadline met |
 |---|---|---|---|---|---|
-| 0 | CommRx | 358 | 358 | 10000 | yes |
-| 0 | CommTx | 957 | 1315 | 402134 | yes |
-| 0 | Display | 55704 | 60582 | 500005 | yes |
-| 0 | Stats | 1415 | 60582 | 5000000 | yes |
-| 1 | Control | 338 | 338 | 6565280 | yes |
-| 1 | Input | 18 | 356 | 20000 | yes |
-| 1 | Sensor | 46286 | 46678 | 500000 | yes |
+| 0 | CommRx | 372 | 372 | 10000 | yes |
+| 0 | CommTx | 932 | 1304 | 383000 | yes |
+| 0 | Display | 55720 | 60706 | 501000 | yes |
+| 0 | Stats | 1450 | 60706 | 5000000 | yes |
+| 1 | Control | 359 | 359 | 4956000 | yes |
+| 1 | Input | 18 | 377 | 20000 | yes |
+| 1 | AI | 105 | 46807 | 151151000 | yes |
+| 1 | Sensor | 46289 | 46807 | 500000 | yes |
 
 
 ### 4.5 Dual-core partitioning (A02)
@@ -637,8 +638,7 @@ Points are those the design targets. A row counts only once its hardware evidenc
 | | **Element score (capped)** | **8.0** | | | |
 | A02 | Dual-core partitioning (bonus) | 1.0 | 4.5 | Measured loads per core | DONE |
 
-Minimum requirements: M1 → E10, M2 → E01, M3 → serial link, M4 → E16 (see Section 2.7).
-
+Minimum requirements: M1 → Section 2.1, M2 → E01, M3 → E10, M4 → E16 (see Section 2.7).
 ---
 
 ## 8. Task allocation
