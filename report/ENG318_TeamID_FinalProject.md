@@ -324,6 +324,14 @@ Every number on the page is computed on the Pi; the browser only displays data a
 
 *Figure 10. Record of pig 2: measured and predicted growth against the NRC curve, ration and health flags (simulated board, sample pig).*
 
+![Figure 11. Daily report](figures/fig6_daily_report.png)
+
+*Figure 11. Daily report for 24/12/2026 on the dashboard: herd weight, gain, feed, FCR, temperature and pigs needing attention (real hardware).*
+
+![Figure 12. Task status](figures/fig7_task_status.png)
+
+*Figure 12. Live task status of the ESP32-S3 (FreeRTOS) and the Raspberry Pi (rtos.py), with link statistics (real hardware).*
+
 ---
 
 ## 4. Testing and measurement
@@ -613,18 +621,18 @@ Points are those the design targets. A row counts only once its hardware evidenc
 
 | Code | Element | Points | Section | Evidence | Status |
 |---|---|--:|---|---|---|
-| E01 | FreeRTOS multitask firmware | 1.0 | 2.2, 4.3 | Task table measured on hardware | DONE |
-| E02 | Inter-task communication | 1.0 | 2.3 | Source code, video | DONE |
-| E03 | Finite-state machine | 1.0 | 2.4 | State diagram, event log, video | DONE |
-| E04 | Timing analysis | 1.0 | 4.3, 4.4 | Measured C and U, RMS test | DONE |
-| E05 | Robustness | 1.0 | 3.4, 4.1 | Video: unplug USB and DHT20 | DONE |
-| E06 | I2C devices (DHT20, LCD) | 0.5 | 3.1 | Photo, video | DONE |
-| E07 | Analog and PWM | 0.5 | 3.1, 3.4 | Photo, video | DONE |
-| E10 | Framed UART link | 1.0 | 2.5, 4.1 | Link statistics | DONE |
-| E12 | Multitask program on the Pi | 1.0 | 2.6 | Screenshot of task status | DONE |
-| E13 | Logging and analytics | 1.0 | 3.5, 4.2 | Report after one full day | DONE |
-| E14 | Local web dashboard | 1.0 | 3.6 | Screenshots with the real board | DONE |
-| E16 | TinyML on the ESP32-S3 | 1.5 | 3.2, 3.3, 4.2 | Inference time, video | DONE |
+| E01 | FreeRTOS multitask firmware | 1.0 | 2.2, 4.3 | Measured task table (4.3), task status (Figure 12) | DONE |
+| E02 | Inter-task communication | 1.0 | 2.3 | Queues and semaphore (Figure 2), source code | DONE |
+| E03 | Finite-state machine | 1.0 | 2.4, 4.1 | State diagram (Figure 3), tests T1–T3, T5 (video 2:42) | DONE |
+| E04 | Timing analysis | 1.0 | 4.3, 4.4 | Measured C and U, RMS bound, response-time analysis | DONE |
+| E05 | Robustness | 1.0 | 3.4, 4.1 | Tests T7, T8, T10 (video 3:10) | DONE |
+| E06 | I2C devices (DHT20, LCD) | 0.5 | 3.1, 4.1 | Figures 6 and 8, tests T10, T11 (video 1:40, 3:10) | DONE |
+| E07 | Analog and PWM | 0.5 | 3.1, 3.4, 4.1 | Figures 4–8, test T12 | DONE |
+| E10 | Framed UART link | 1.0 | 2.5, 4.1, 4.3 | Corruption test T7, link statistics | DONE |
+| E12 | Multitask program on the Pi | 1.0 | 2.6, 3.6 | Task status (Figure 12) | DONE |
+| E13 | Logging and analytics | 1.0 | 3.5, 3.6 | Daily report (Figure 11), pig record (Figure 10, simulated) | DONE |
+| E14 | Local web dashboard | 1.0 | 3.6 | Dashboard on the real board (Figures 11, 12) | DONE |
+| E16 | TinyML on the ESP32-S3 | 1.5 | 3.2, 3.3, 4.2, 4.3 | Inference time 101 µs, 300/300 equivalence on PC | DONE |
 | | **Sum of elements** | **11.5** | | | |
 | | **Element score (capped)** | **8.0** | | | |
 | A02 | Dual-core partitioning (bonus) | 1.0 | 4.5 | Measured loads per core | DONE |
