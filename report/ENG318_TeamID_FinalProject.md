@@ -406,23 +406,23 @@ The network reduces the error by about 29 % compared with the NRC table. Mixing 
 
 | Task | Prio | Core | Runs | Mean time (µs) | Worst time C (µs) | Period T | U = C/T | Free stack (bytes) |
 |---|---|---|---|---|---|---|---|---|
-| Control | 5 | 1 | 46 | 134 | 338 | 6565 ms (avg) | 0.00005 | 1680 |
-| CommRx | 4 | 0 | 30205 | 4 | 358 | 10 ms | 0.03580 | 4264 |
-| Input | 4 | 1 | 15103 | 7 | 18 | 20 ms | 0.00090 | 1816 |
-| AI | 3 | 1 | 0 | 0 | 0 | — | 0.00000 | 1732 |
-| Sensor | 3 | 1 | 604 | 15716 | 46286 | 500 ms | 0.09257 | 2892 |
-| CommTx | 2 | 0 | 751 | 118 | 957 | 402 ms (avg) | 0.00238 | 3276 |
-| Display | 1 | 0 | 604 | 54710 | 55704 | 500 ms (avg) | 0.11141 | 596 |
-| Stats | 1 | 0 | 60 | 1245 | 1415 | 5000 ms | 0.00028 | 3104 |
+| Control | 5 | 1 | 61 | 152 | 359 | 4956 ms (avg) | 0.00007 | 1540 |
+| CommRx | 4 | 0 | 30230 | 5 | 372 | 10 ms | 0.03720 | 4264 |
+| Input | 4 | 1 | 15115 | 7 | 18 | 20 ms | 0.00090 | 1816 |
+| AI | 3 | 1 | 2 | 103 | 105 | 151151 ms (avg) | 0.00000 | 1700 |
+| Sensor | 3 | 1 | 605 | 15689 | 46289 | 500 ms | 0.09258 | 2892 |
+| CommTx | 2 | 0 | 789 | 112 | 932 | 383 ms (avg) | 0.00243 | 3320 |
+| Display | 1 | 0 | 604 | 54729 | 55720 | 501 ms (avg) | 0.11133 | 980 |
+| Stats | 1 | 0 | 60 | 1236 | 1450 | 5000 ms | 0.00029 | 3136 |
 
 **System values**
 
 | Quantity | Value |
 |---|---|
-| Command round trip, median / 95th percentile (ms) | 9.8 / 18.5 (n = 32) |
-| Commands sent / resent / lost | 32 / 0 / 0 |
-| Bad frames detected by the Pi / by the ESP32 | 2 / 0 |
-| Inference time on the ESP32-S3, mean / max (µs) | None / None (n = 0) |
+| Command round trip, median / 95th percentile (ms) | 9.7 / 18.0 (n = 37) |
+| Commands sent / resent / lost | 37 / 0 / 0 |
+| Bad frames detected by the Pi / by the ESP32 | 0 / 0 |
+| Inference time on the ESP32-S3, mean / max (µs) | 101.0 / 101 (n = 2) |
 | Free heap, minimum (bytes) | 243788 |
 | Response time with the Pi disconnected (s) | measure with a stopwatch or video (design value 5) |
 
@@ -462,10 +462,10 @@ ESP-IDF FreeRTOS allows each task to be pinned to one core [4]. The measurement 
 
 | Heuristic | Core 0 | Core 1 |
 |---|---|---|
-| First Fit | Display, Sensor, CommRx, CommTx, Input, Stats, Control (U = 0.2434) | — (U = 0.0000) |
-| Best Fit | Display, Sensor, CommRx, CommTx, Input, Stats, Control (U = 0.2434) | — (U = 0.0000) |
-| Worst Fit | Sensor, CommRx, Stats (U = 0.1287) | Display, CommTx, Input, Control (U = 0.1147) |
-| Used in firmware | CommRx, CommTx, Display, Stats (U = 0.1499) | Control, Input, AI, Sensor (U = 0.0935) |
+| First Fit | Display, Sensor, CommRx, CommTx, Input, Stats, Control, AI (U = 0.2448) | — (U = 0.0000) |
+| Best Fit | Display, Sensor, CommRx, CommTx, Input, Stats, Control, AI (U = 0.2448) | — (U = 0.0000) |
+| Worst Fit | Sensor, CommRx, Stats (U = 0.1301) | Display, CommTx, Input, Control, AI (U = 0.1147) |
+| Used in firmware | CommRx, CommTx, Display, Stats (U = 0.1513) | Control, Input, AI, Sensor (U = 0.0936) |
 
 ---
 
